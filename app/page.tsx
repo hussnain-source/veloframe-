@@ -115,7 +115,6 @@ export default function VeloFrameStudio() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Load default demo graphic on first mount
   useEffect(() => {
     const demoSvg = `
       <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
@@ -147,7 +146,6 @@ export default function VeloFrameStudio() {
     img.src = encoded;
   }, []);
 
-  // Handle user photo or 3-4s video upload
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -176,7 +174,6 @@ export default function VeloFrameStudio() {
     }
   };
 
-  // Real-time 60fps Canvas Render Engine
   useEffect(() => {
     let animationFrameId: number;
     const startTime = performance.now();
@@ -193,11 +190,9 @@ export default function VeloFrameStudio() {
 
       ctx.clearRect(0, 0, size, size);
 
-      // 1. Dark backdrop
       ctx.fillStyle = "#070913";
       ctx.fillRect(0, 0, size, size);
 
-      // 2. Clip avatar circle
       const avatarRadius = size * 0.37;
       ctx.save();
       ctx.beginPath();
@@ -205,7 +200,6 @@ export default function VeloFrameStudio() {
       ctx.closePath();
       ctx.clip();
 
-      // Calculate Hypnic-style motion transform
       let scale = 1.04;
       let offsetX = 0;
       let offsetY = 0;
@@ -244,7 +238,6 @@ export default function VeloFrameStudio() {
         drawMedia(imageRef.current, imageRef.current.width, imageRef.current.height);
       }
 
-      // Subtle inner vignette
       const innerGrad = ctx.createRadialGradient(center, center, avatarRadius * 0.65, center, center, avatarRadius);
       innerGrad.addColorStop(0, "rgba(0,0,0,0)");
       innerGrad.addColorStop(1, "rgba(0,0,0,0.45)");
@@ -252,10 +245,8 @@ export default function VeloFrameStudio() {
       ctx.fillRect(0, 0, size, size);
       ctx.restore();
 
-      // 3. Draw Animated Live Frame Ring (PUBG / Gaming Grade)
       const frameRadius = size * 0.405;
 
-      // Outer ambient aura
       ctx.save();
       ctx.beginPath();
       ctx.arc(center, center, frameRadius, 0, Math.PI * 2);
@@ -267,7 +258,6 @@ export default function VeloFrameStudio() {
       ctx.stroke();
       ctx.restore();
 
-      // Rotating gradient energy ring
       ctx.save();
       ctx.translate(center, center);
       ctx.rotate(elapsed * 1.4);
@@ -282,7 +272,6 @@ export default function VeloFrameStudio() {
       ctx.lineWidth = 12;
       ctx.stroke();
 
-      // Segmented mechanical / cyber arcs
       ctx.lineWidth = 5;
       ctx.strokeStyle = selectedFrame.accent;
       for (let i = 0; i < 4; i++) {
@@ -294,7 +283,6 @@ export default function VeloFrameStudio() {
       }
       ctx.restore();
 
-      // Counter-rotating orbiting energy sparks
       ctx.save();
       ctx.translate(center, center);
       ctx.rotate(-elapsed * 2.2);
@@ -311,7 +299,6 @@ export default function VeloFrameStudio() {
       }
       ctx.restore();
 
-      // 4. Top Crown / Wings Ornament
       ctx.save();
       ctx.translate(center, center - frameRadius - 10);
       ctx.fillStyle = selectedFrame.primary;
@@ -326,7 +313,6 @@ export default function VeloFrameStudio() {
       ctx.fill();
       ctx.restore();
 
-      // 5. Bottom Live Status Pill
       if (statusTag.trim()) {
         const pillW = 112;
         const pillH = 28;
@@ -341,7 +327,6 @@ export default function VeloFrameStudio() {
         ctx.strokeStyle = selectedFrame.primary;
         ctx.stroke();
 
-        // Blinking live dot
         const dotAlpha = 0.5 + 0.5 * Math.sin(elapsed * 6);
         ctx.beginPath();
         ctx.arc(center - 34, pillY + pillH / 2, 4.5, 0, Math.PI * 2);
@@ -363,7 +348,6 @@ export default function VeloFrameStudio() {
     return () => cancelAnimationFrame(animationFrameId);
   }, [selectedFrame, selectedMotion, mediaType, isPlaying, statusTag]);
 
-  // Export 3.5-Second Live Video Loop Client-Side
   const handleExportVideo = () => {
     const canvas = canvasRef.current;
     if (!canvas || isExporting) return;
@@ -410,7 +394,6 @@ export default function VeloFrameStudio() {
         if (recorder.state !== "inactive") recorder.stop();
       }, durationMs);
     } catch {
-      // Fallback PNG snapshot if browser restricts MediaRecorder
       const link = document.createElement("a");
       link.download = `veloframe-${username.toLowerCase()}.png`;
       link.href = canvas.toDataURL("image/png");
@@ -428,10 +411,8 @@ export default function VeloFrameStudio() {
 
   return (
     <div className="min-h-screen bg-[#050508] text-slate-100 pb-20">
-      {/* Hidden video element for video loop sources */}
       <video ref={videoRef} className="hidden" muted loop playsInline />
 
-      {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#050508]/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5">
           <div className="flex items-center gap-2.5">
@@ -457,7 +438,6 @@ export default function VeloFrameStudio() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pt-6">
-        {/* Hero Banner */}
         <div className="mb-8 rounded-2xl border border-white/10 bg-gradient-to-r from-cyan-950/40 via-slate-900/80 to-purple-950/40 p-5 sm:p-7">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -475,9 +455,7 @@ export default function VeloFrameStudio() {
           </div>
         </div>
 
-        {/* Main Workspace Grid */}
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-          {/* Left Column: Live Canvas Preview & Export */}
           <div className="lg:col-span-5 flex flex-col items-center">
             <div className="w-full rounded-3xl border border-white/10 bg-[#0b0d17] p-6 shadow-2xl">
               <div className="mb-4 flex items-center justify-between">
@@ -493,7 +471,6 @@ export default function VeloFrameStudio() {
                 </button>
               </div>
 
-              {/* Canvas Stage */}
               <div className="relative mx-auto flex aspect-square w-full max-w-[320px] items-center justify-center rounded-2xl bg-[#05060c] p-2 border border-white/5">
                 <canvas
                   ref={canvasRef}
@@ -503,7 +480,6 @@ export default function VeloFrameStudio() {
                 />
               </div>
 
-              {/* User Identity Tag Input */}
               <div className="mt-5 grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold uppercase text-slate-400 mb-1">
@@ -532,7 +508,6 @@ export default function VeloFrameStudio() {
                 </div>
               </div>
 
-              {/* Upload Trigger */}
               <input
                 ref={fileInputRef}
                 type="file"
@@ -548,8 +523,29 @@ export default function VeloFrameStudio() {
                 Upload Photo or 3–4s Video Loop
               </button>
 
-              {/* Export & Bio Card Actions */}
               <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <button
                   onClick={handleExportVideo}
-         
+                  disabled={isExporting}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-purple-600 px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-cyan-500/20 transition hover:opacity-95 disabled:opacity-60"
+                >
+                  {isExporting ? (
+                    <>
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                      Rendering {exportProgress}%
+                    </>
+                  ) : (
+                    <>
+                      <Download className="h-4 w-4" />
+                      Export 3.5s Loop
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={handleCopyBioLink}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-sm font-bold text-slate-100 transition hover:bg-white/10"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="h-4 w-4 text-
