@@ -1,8 +1,25 @@
 "use client";
 
-import React, { useState } from "react";
-import { Home, Compass, Link2, User, Zap, CheckCircle2, LogIn, Shield } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import {
+  Home,
+  Compass,
+  Link2,
+  User,
+  Zap,
+  CheckCircle2,
+  LogIn,
+  Shield,
+  RefreshCw,
+} from "lucide-react";
 import StudioTab from "@/components/StudioTab";
+
+const WALLPAPERS = [
+  { id: "bg1", name: "Black Hole", src: "/wallpapers/bg1.mp4" },
+  { id: "bg2", name: "ADAPT Eclipse", src: "/wallpapers/bg2.mp4" },
+  { id: "bg3", name: "Shadow King", src: "/wallpapers/bg3.mp4" },
+  { id: "aurora", name: "iOS Aurora", src: null },
+];
 
 export default function VeloFrameApp() {
   const [activeTab, setActiveTab] = useState<"home" | "explore" | "connect" | "profile">("home");
@@ -10,6 +27,27 @@ export default function VeloFrameApp() {
   const [username, setUsername] = useState("HUXNAIN_BRAND");
   const [emailInput, setEmailInput] = useState("");
   const [connectedApps, setConnectedApps] = useState<string[]>(["Telegram"]);
+  const [bgIndex, setBgIndex] = useState<number>(0);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("veloframe_bg_idx");
+    if (saved !== null) {
+      const parsed = Number(saved);
+      if (!Number.isNaN(parsed) && parsed >= 0 && parsed < WALLPAPERS.length) {
+        setBgIndex(parsed);
+      }
+    }
+  }, []);
+
+  const cycleWallpaper = () => {
+    setBgIndex((prev) => {
+      const next = (prev + 1) % WALLPAPERS.length;
+      localStorage.setItem("veloframe_bg_idx", String(next));
+      return next;
+    });
+  };
+
+  const currentWallpaper = WALLPAPERS[bgIndex];
 
   const toggleApp = (app: string) => {
     setConnectedApps((prev) =>
@@ -26,11 +64,28 @@ export default function VeloFrameApp() {
 
   return (
     <div className="relative min-h-screen pb-28 overflow-hidden">
-      {/* Live Animated Wallpaper */}
+      {/* Live Video / Aurora Wallpaper Layer */}
       <div className="fixed inset-0 -z-10 pointer-events-none overflow-hidden bg-[#03040a]">
-        <div className="aurora-blob-1 absolute -top-20 -left-20 w-80 h-80 rounded-full bg-cyan-500/30 blur-[90px]" />
-        <div className="aurora-blob-2 absolute top-1/3 -right-20 w-96 h-96 rounded-full bg-purple-600/30 blur-[100px]" />
-        <div className="aurora-blob-3 absolute -bottom-24 left-1/4 w-80 h-80 rounded-full bg-blue-600/25 blur-[95px]" />
+        {currentWallpaper.src ? (
+          <>
+            <video
+              key={currentWallpaper.src}
+              src={currentWallpaper.src}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className="w-full h-full object-cover opacity-85 scale-105"
+            />
+            <div className="absolute inset-0 bg-black/35" />
+          </>
+        ) : (
+          <>
+            <div className="aurora-blob-1 absolute -top-20 -left-20 w-80 h-80 rounded-full bg-cyan-500/30 blur-[90px]" />
+            <div className="aurora-blob-2 absolute top-1/3 -right-20 w-96 h-96 rounded-full bg-purple-600/30 blur-[100px]" />
+            <div className="aurora-blob-3 absolute -bottom-24 left-1/4 w-80 h-80 rounded-full bg-blue-600/25 blur-[95px]" />
+          </>
+        )}
       </div>
 
       {/* Top iOS Glass Header */}
@@ -68,7 +123,9 @@ export default function VeloFrameApp() {
                   { user: "NOVA_LIVE", frame: "Hellfire Ring", ring: "border-rose-500" },
                 ].map((item) => (
                   <div key={item.user} className="ios-glass rounded-2xl p-4 text-center">
-                    <div className={`w-16 h-16 mx-auto rounded-full border-4 ${item.ring} bg-white/5 mb-2.5 animate-pulse`} />
+                    <div
+                      className={`w-16 h-16 mx-auto rounded-full border-4 ${item.ring} bg-white/5 mb-2.5 animate-pulse`}
+                    />
                     <div className="text-xs font-bold text-white">@{item.user}</div>
                     <div className="text-[10px] text-white/60 mb-3">{item.frame}</div>
                     <button
@@ -116,9 +173,20 @@ export default function VeloFrameApp() {
         )}
 
         {activeTab === "profile" && (
-          <div className="ios-glass rounded-[28px] p-6">
+          <div className="ios-glass rounded-[28px] p-6 relative">
+            {/* Upper-Left 2-Arrow Live Wallpaper Switcher Button */}
+            <button
+              type="button"
+              onClick={cycleWallpaper}
+              title="Change Live Wallpaper"
+              className="ios-glass-btn absolute top-4 left-4 z-20 flex items-center gap-1.5 px-2.5 py-2 rounded-full text-cyan-200 hover:text-white"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span className="text-[10px] font-bold tracking-wide">{currentWallpaper.name}</span>
+            </button>
+
             {!isLoggedIn ? (
-              <form onSubmit={handleLogin} className="space-y-4">
+              <form onSubmit={handleLogin} className="space-y-4 pt-8">
                 <div className="text-center">
                   <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-tr from-cyan-400 to-purple-500 flex items-center justify-center mb-3">
                     <LogIn className="w-7 h-7 text-white" />
@@ -148,7 +216,7 @@ export default function VeloFrameApp() {
                 </button>
               </form>
             ) : (
-              <div className="text-center space-y-4">
+              <div className="text-center space-y-4 pt-8">
                 <div className="w-20 h-20 mx-auto rounded-full border-4 border-cyan-400 bg-white/10 flex items-center justify-center">
                   <Shield className="w-8 h-8 text-cyan-300" />
                 </div>
@@ -159,9 +227,15 @@ export default function VeloFrameApp() {
                   </span>
                 </div>
                 <div className="ios-glass rounded-2xl p-4 text-left text-xs space-y-1.5 text-white/80">
-                  <div>• 60FPS Live Frame Rendering: <b>Unlocked</b></div>
-                  <div>• Connected Platforms: <b>{connectedApps.length} Active</b></div>
-                  <div>• Subscription Tier: <b>Early Founder Access</b></div>
+                  <div>
+                    • Active Live Wallpaper: <b>{currentWallpaper.name}</b>
+                  </div>
+                  <div>
+                    • 60FPS Live Frame Rendering: <b>Unlocked</b>
+                  </div>
+                  <div>
+                    • Connected Platforms: <b>{connectedApps.length} Active</b>
+                  </div>
                 </div>
                 <button
                   onClick={() => setIsLoggedIn(false)}
