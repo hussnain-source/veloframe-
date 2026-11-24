@@ -21,6 +21,13 @@ const WALLPAPERS = [
   { id: "aurora", name: "iOS Aurora", src: null },
 ];
 
+const EXPLORE_ITEMS = [
+  { user: "AERO_KING", frame: "Cyber Neon", ring: "border-cyan-400", video: null },
+  { user: "ZARA_PLAYS", frame: "Phantom Purple", ring: "border-purple-400", video: "/frames/vip.mp4" },
+  { user: "PRO_SNIPER", frame: "Conqueror Gold", ring: "border-amber-400", video: null },
+  { user: "NOVA_LIVE", frame: "Hellfire Ring", ring: "border-rose-500", video: null },
+];
+
 export default function VeloFrameApp() {
   const [activeTab, setActiveTab] = useState<"home" | "explore" | "connect" | "profile">("home");
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -64,7 +71,6 @@ export default function VeloFrameApp() {
 
   return (
     <div className="relative min-h-screen pb-28 overflow-hidden">
-      {/* Live Video / Aurora Wallpaper Layer */}
       <div className="fixed inset-0 -z-10 pointer-events-none overflow-hidden bg-[#03040a]">
         {currentWallpaper.src ? (
           <>
@@ -88,7 +94,6 @@ export default function VeloFrameApp() {
         )}
       </div>
 
-      {/* Top iOS Glass Header */}
       <header className="sticky top-0 z-30 px-4 pt-3">
         <div className="ios-glass max-w-md mx-auto rounded-full px-4 py-2.5 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -106,30 +111,31 @@ export default function VeloFrameApp() {
         </div>
       </header>
 
-      {/* Main 4-Page Container */}
       <main className="max-w-md mx-auto px-4 pt-4">
         {activeTab === "home" && <StudioTab username={username} />}
 
         {activeTab === "explore" && (
-         ZARA_PLAYS / Phantom Purple item, add video: "/frames/vip.mp4":
-{ user: "ZARA_PLAYS", frame: "Phantom Purple", ring: "border-purple-400", video: "/frames/vip.mp4" },
-        <div className="space-y-4">
+          <div className="space-y-4">
             <div className="ios-glass rounded-[28px] p-5">
               <h2 className="text-lg font-extrabold">Explore Live Avatars</h2>
               <p className="text-xs text-white/60 mt-0.5">Trending creator frames in your region</p>
-              inside .map((item) => ...)):
-Where it renders the circular preview div (w-16 h-16 mx-auto rounded-full...), render <video src={item.video} autoPlay loop muted playsInline className="w-16 h-16 mx-auto rounded-full object-cover border-4 border-purple-400 mb-2.5" /> when item.video is present, and keep the normal <div> for the other items.
-  <div className="grid grid-cols-2 gap-3 mt-4">
-                {[
-                  { user: "AERO_KING", frame: "Cyber Neon", ring: "border-cyan-400" },
-                  { user: "ZARA_PLAYS", frame: "Phantom Purple", ring: "border-purple-400" },
-                  { user: "PRO_SNIPER", frame: "Conqueror Gold", ring: "border-amber-400" },
-                  { user: "NOVA_LIVE", frame: "Hellfire Ring", ring: "border-rose-500" },
-                ].map((item) => (
+              <div className="grid grid-cols-2 gap-3 mt-4">
+                {EXPLORE_ITEMS.map((item) => (
                   <div key={item.user} className="ios-glass rounded-2xl p-4 text-center">
-                    <div
-                      className={`w-16 h-16 mx-auto rounded-full border-4 ${item.ring} bg-white/5 mb-2.5 animate-pulse`}
-                    />
+                    {item.video ? (
+                      <video
+                        src={item.video}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        className={`w-16 h-16 mx-auto rounded-full object-cover border-4 ${item.ring} mb-2.5`}
+                      />
+                    ) : (
+                      <div
+                        className={`w-16 h-16 mx-auto rounded-full border-4 ${item.ring} bg-white/5 mb-2.5 animate-pulse`}
+                      />
+                    )}
                     <div className="text-xs font-bold text-white">@{item.user}</div>
                     <div className="text-[10px] text-white/60 mb-3">{item.frame}</div>
                     <button
@@ -178,7 +184,6 @@ Where it renders the circular preview div (w-16 h-16 mx-auto rounded-full...), r
 
         {activeTab === "profile" && (
           <div className="ios-glass rounded-[28px] p-6 relative">
-            {/* Upper-Left 2-Arrow Live Wallpaper Switcher Button */}
             <button
               type="button"
               onClick={cycleWallpaper}
@@ -253,7 +258,6 @@ Where it renders the circular preview div (w-16 h-16 mx-auto rounded-full...), r
         )}
       </main>
 
-      {/* Bottom Floating iOS Glass Navigation Dock */}
       <nav className="fixed bottom-4 left-0 right-0 z-40 px-4">
         <div className="ios-glass max-w-md mx-auto rounded-full p-2 grid grid-cols-4 gap-1">
           {[
