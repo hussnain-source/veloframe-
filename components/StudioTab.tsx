@@ -8,7 +8,7 @@ const FRAMES = [
   { id: "mythic", name: "Conqueror Gold", ring: "border-amber-400 shadow-[0_0_25px_#fbbf24]", badge: "PRO", color: "#fbbf24" },
   { id: "inferno", name: "Hellfire Ring", ring: "border-rose-500 shadow-[0_0_25px_#f43f5e]", badge: "HOT", color: "#f43f5e" },
   { id: "void", name: "Phantom Purple", ring: "border-purple-400 shadow-[0_0_25px_#c084fc]", badge: "VIP", color: "#c084fc" },
-];
+];video: "/frames/vip.mp4"{ id: "void", name: "Phantom Purple", ring: "border-purple-400 shadow-[0_0_25px_#c084fc]", badge: "VIP", color: "#c084fc", video: "/frames/vip.mp4" },
 
 type Effect3D = "orbit" | "pop" | "swing" | "off";
 
@@ -287,7 +287,8 @@ export default function StudioTab({ username }: { username: string }) {
             3.0s Loop
           </span>
         </div>
-
+FRAMES.map((f) => ...) button):
+Replace the static <span className={w-7 h-7 rounded-full border-2 shrink-0 ${f.ring}} /> with a <video> preview when f.video exists (or keep <video src="/frames/vip.mp4" autoPlay loop muted playsInline className="w-8 h-8 rounded-full object-cover border border-purple-400 shrink-0" /> for the VIP item
         {/* Circular Avatar Stage with Live Frame */}
         <div className="relative w-44 h-44 mx-auto my-2 flex items-center justify-center">
           <div className={`absolute inset-0 rounded-full border-[5px] ${selectedFrame.ring} animate-spin-slow`} />
