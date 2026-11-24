@@ -4,11 +4,11 @@ import React, { useState, useRef, useEffect } from "react";
 import { Upload, Download, Share2, Crown, Check, Box, RefreshCw } from "lucide-react";
 
 const FRAMES = [
-  { id: "cyber", name: "Cyber Neon", ring: "border-cyan-400 shadow-[0_0_25px_#22d3ee]", badge: "LIVE", color: "#22d3ee" },
-  { id: "mythic", name: "Conqueror Gold", ring: "border-amber-400 shadow-[0_0_25px_#fbbf24]", badge: "PRO", color: "#fbbf24" },
-  { id: "inferno", name: "Hellfire Ring", ring: "border-rose-500 shadow-[0_0_25px_#f43f5e]", badge: "HOT", color: "#f43f5e" },
-  { id: "void", name: "Phantom Purple", ring: "border-purple-400 shadow-[0_0_25px_#c084fc]", badge: "VIP", color: "#c084fc" },
-];video: "/frames/vip.mp4"{ id: "void", name: "Phantom Purple", ring: "border-purple-400 shadow-[0_0_25px_#c084fc]", badge: "VIP", color: "#c084fc", video: "/frames/vip.mp4" },
+  { id: "cyber", name: "Cyber Neon", ring: "border-cyan-400 shadow-[0_0_25px_#22d3ee]", badge: "LIVE", color: "#22d3ee", video: null },
+  { id: "mythic", name: "Conqueror Gold", ring: "border-amber-400 shadow-[0_0_25px_#fbbf24]", badge: "PRO", color: "#fbbf24", video: null },
+  { id: "inferno", name: "Hellfire Ring", ring: "border-rose-500 shadow-[0_0_25px_#f43f5e]", badge: "HOT", color: "#f43f5e", video: null },
+  { id: "void", name: "Phantom Purple", ring: "border-purple-400 shadow-[0_0_25px_#c084fc]", badge: "VIP", color: "#c084fc", video: "/frames/vip.mp4" },
+];
 
 type Effect3D = "orbit" | "pop" | "swing" | "off";
 
@@ -30,7 +30,6 @@ export default function StudioTab({ username }: { username: string }) {
     effectRef.current = effect3D;
   }, [effect3D]);
 
-  // Load default avatar graphic on mount
   useEffect(() => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
       <defs>
@@ -56,7 +55,6 @@ export default function StudioTab({ username }: { username: string }) {
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   }, []);
 
-  // WebGL Naked-Eye 3D Depth-Parallax Renderer (3.0s Seamless Loop)
   useEffect(() => {
     if (isVideo) return;
     const canvas = glCanvasRef.current;
@@ -172,7 +170,6 @@ export default function StudioTab({ username }: { username: string }) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, depthCanvas);
       }
 
-      // Exact 3.0-second seamless loop phase (2 * PI every 3000ms)
       const phase = (((now - start) % 3000) / 3000) * Math.PI * 2;
       const mode = effectRef.current;
 
@@ -224,7 +221,6 @@ export default function StudioTab({ username }: { username: string }) {
     }
   };
 
-  // Export 3.0-Second Seamless 3D Loop Video
   const handleExport3SecLoop = () => {
     const canvas = glCanvasRef.current;
     if (!canvas || isExporting) return;
@@ -287,11 +283,20 @@ export default function StudioTab({ username }: { username: string }) {
             3.0s Loop
           </span>
         </div>
-FRAMES.map((f) => ...) button):
-Replace the static <span className={w-7 h-7 rounded-full border-2 shrink-0 ${f.ring}} /> with a <video> preview when f.video exists (or keep <video src="/frames/vip.mp4" autoPlay loop muted playsInline className="w-8 h-8 rounded-full object-cover border border-purple-400 shrink-0" /> for the VIP item
-        {/* Circular Avatar Stage with Live Frame */}
+
         <div className="relative w-44 h-44 mx-auto my-2 flex items-center justify-center">
-          <div className={`absolute inset-0 rounded-full border-[5px] ${selectedFrame.ring} animate-spin-slow`} />
+          {selectedFrame.video ? (
+            <video
+              src={selectedFrame.video}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className={`absolute inset-0 w-full h-full rounded-full object-cover border-[5px] ${selectedFrame.ring}`}
+            />
+          ) : (
+            <div className={`absolute inset-0 rounded-full border-[5px] ${selectedFrame.ring} animate-spin-slow`} />
+          )}
           <div className="w-36 h-36 rounded-full overflow-hidden bg-black/70 border border-white/20 relative z-10">
             {isVideo && videoUrl ? (
               <video src={videoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
@@ -309,7 +314,6 @@ Replace the static <span className={w-7 h-7 rounded-full border-2 shrink-0 ${f.r
 
         <div className="mt-4 font-bold text-base tracking-wide text-white">@{username}</div>
 
-        {/* Hypic 3D Motion Selector */}
         {!isVideo && (
           <div className="grid grid-cols-4 gap-1.5 mt-4">
             {[
@@ -365,7 +369,6 @@ Replace the static <span className={w-7 h-7 rounded-full border-2 shrink-0 ${f.r
         </div>
       </div>
 
-      {/* Animated Frame Selector */}
       <div className="ios-glass rounded-[28px] p-5">
         <div className="flex items-center gap-2 mb-3">
           <Crown className="w-4 h-4 text-amber-400" />
@@ -380,7 +383,18 @@ Replace the static <span className={w-7 h-7 rounded-full border-2 shrink-0 ${f.r
                 selectedFrame.id === f.id ? "ring-2 ring-cyan-400 bg-white/15" : ""
               }`}
             >
-              <span className={`w-7 h-7 rounded-full border-2 shrink-0 ${f.ring}`} />
+              {f.video ? (
+                <video
+                  src={f.video}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  className={`w-7 h-7 rounded-full object-cover border-2 shrink-0 ${f.ring}`}
+                />
+              ) : (
+                <span className={`w-7 h-7 rounded-full border-2 shrink-0 ${f.ring}`} />
+              )}
               <div>
                 <div className="text-xs font-bold text-white">{f.name}</div>
                 <div className="text-[10px] text-white/60">{f.badge} Tier</div>
