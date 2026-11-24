@@ -111,11 +111,15 @@ export default function VeloFrameApp() {
         {activeTab === "home" && <StudioTab username={username} />}
 
         {activeTab === "explore" && (
-          <div className="space-y-4">
+         ZARA_PLAYS / Phantom Purple item, add video: "/frames/vip.mp4":
+{ user: "ZARA_PLAYS", frame: "Phantom Purple", ring: "border-purple-400", video: "/frames/vip.mp4" },
+        <div className="space-y-4">
             <div className="ios-glass rounded-[28px] p-5">
               <h2 className="text-lg font-extrabold">Explore Live Avatars</h2>
               <p className="text-xs text-white/60 mt-0.5">Trending creator frames in your region</p>
-              <div className="grid grid-cols-2 gap-3 mt-4">
+              inside .map((item) => ...)):
+Where it renders the circular preview div (w-16 h-16 mx-auto rounded-full...), render <video src={item.video} autoPlay loop muted playsInline className="w-16 h-16 mx-auto rounded-full object-cover border-4 border-purple-400 mb-2.5" /> when item.video is present, and keep the normal <div> for the other items.
+  <div className="grid grid-cols-2 gap-3 mt-4">
                 {[
                   { user: "AERO_KING", frame: "Cyber Neon", ring: "border-cyan-400" },
                   { user: "ZARA_PLAYS", frame: "Phantom Purple", ring: "border-purple-400" },
