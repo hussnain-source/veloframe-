@@ -13,6 +13,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import StudioTab from "@/components/StudioTab";
+import PrivacyGate from "@/components/PrivacyGate";
 
 const WALLPAPERS = [
   { id: "bg1", name: "Black Hole", src: "/wallpapers/bg1.mp4" },
@@ -30,13 +31,20 @@ const EXPLORE_ITEMS = [
 
 export default function VeloFrameApp() {
   const [activeTab, setActiveTab] = useState<"home" | "explore" | "connect" | "profile">("home");
+  const [showPrivacyGate, setShowPrivacyGate] = useState<boolean>(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [username, setUsername] = useState("HUXNAIN_BRAND");
+  const [usernameInput, setUsernameInput] = useState("");
   const [emailInput, setEmailInput] = useState("");
   const [connectedApps, setConnectedApps] = useState<string[]>(["Telegram"]);
   const [bgIndex, setBgIndex] = useState<number>(0);
 
   useEffect(() => {
+    const hideGate = localStorage.getItem("veloframe_hide_privacy");
+    if (!hideGate) {
+      setShowPrivacyGate(true);
+    }
+
     const saved = localStorage.getItem("veloframe_bg_idx");
     if (saved !== null) {
       const parsed = Number(saved);
@@ -45,6 +53,13 @@ export default function VeloFrameApp() {
       }
     }
   }, []);
+
+  const handleAcceptPrivacy = (dontShowAgain: boolean) => {
+    if (dontShowAgain) {
+      localStorage.setItem("veloframe_hide_privacy", "true");
+    }
+    setShowPrivacyGate(false);
+  };
 
   const cycleWallpaper = () => {
     setBgIndex((prev) => {
@@ -65,12 +80,15 @@ export default function VeloFrameApp() {
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     if (!emailInput.trim()) return;
-    setUsername(emailInput.split("@")[0].toUpperCase());
+    const cleanName = usernameInput.trim() || emailInput.split("@")[0];
+    setUsername(cleanName.toUpperCase());
     setIsLoggedIn(true);
   };
 
   return (
     <div className="relative min-h-screen pb-28 overflow-hidden">
+      {showPrivacyGate && <PrivacyGate onAccept={handleAcceptPrivacy} />}
+
       <div className="fixed inset-0 -z-10 pointer-events-none overflow-hidden bg-[#03040a]">
         {currentWallpaper.src ? (
           <>
@@ -203,6 +221,15 @@ export default function VeloFrameApp() {
                   <h2 className="text-xl font-extrabold">VeloFrame ID</h2>
                   <p className="text-xs text-white/60 mt-1">Sign in to save frames & sync accounts</p>
                 </div>
+                <input
+                  type="text"
+                  required
+                  value={usernameInput}
+                  onChange={(e) => setUsernameInput(e.target.value)}
+                  placeholder="Enter your username..."
+                  maxLength={16}
+                  className="w-full ios-glass rounded-2xl px-4 py-3 text-sm text-white placeholder-white/40 focus:outline-none"
+                />
                 <input
                   type="email"
                   required
