@@ -22,10 +22,10 @@ const WALLPAPERS = [
 ];
 
 const EXPLORE_ITEMS = [
-  { user: "AERO_KING", frame: "Cyber Neon", ring: "border-cyan-400", video: null },
+  { user: "AERO_KING", frame: "Cyber Neon", ring: "border-cyan-400", video: "/frames/cyber.webm" },
   { user: "ZARA_PLAYS", frame: "Phantom Purple", ring: "border-purple-400", video: "/frames/vip.mp4" },
-  { user: "PRO_SNIPER", frame: "Conqueror Gold", ring: "border-amber-400", video: null },
-  { user: "NOVA_LIVE", frame: "Hellfire Ring", ring: "border-rose-500", video: null },
+  { user: "PRO_SNIPER", frame: "Conqueror Gold", ring: "border-amber-400", video: "/frames/mythic.webm" },
+  { user: "NOVA_LIVE", frame: "Hellfire Ring", ring: "border-rose-500", video: "/frames/inferno.mp4" },
 ];
 
 export default function VeloFrameApp() {
