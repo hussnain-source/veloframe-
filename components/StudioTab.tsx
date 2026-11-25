@@ -4,9 +4,9 @@ import React, { useState, useRef, useEffect } from "react";
 import { Upload, Download, Share2, Crown, Check, Box, RefreshCw } from "lucide-react";
 
 const FRAMES = [
-  { id: "cyber", name: "Cyber Neon", ring: "border-cyan-400 shadow-[0_0_25px_#22d3ee]", badge: "LIVE", color: "#22d3ee", video: null },
-  { id: "mythic", name: "Conqueror Gold", ring: "border-amber-400 shadow-[0_0_25px_#fbbf24]", badge: "PRO", color: "#fbbf24", video: null },
-  { id: "inferno", name: "Hellfire Ring", ring: "border-rose-500 shadow-[0_0_25px_#f43f5e]", badge: "HOT", color: "#f43f5e", video: null },
+  { id: "cyber", name: "Cyber Neon", ring: "border-cyan-400 shadow-[0_0_25px_#22d3ee]", badge: "LIVE", color: "#22d3ee", video: "/frames/cyber.webm" },
+  { id: "mythic", name: "Conqueror Gold", ring: "border-amber-400 shadow-[0_0_25px_#fbbf24]", badge: "PRO", color: "#fbbf24", video: "/frames/mythic.webm" },
+  { id: "inferno", name: "Hellfire Ring", ring: "border-rose-500 shadow-[0_0_25px_#f43f5e]", badge: "HOT", color: "#f43f5e", video: "/frames/inferno.mp4" },
   { id: "void", name: "Phantom Purple", ring: "border-purple-400 shadow-[0_0_25px_#c084fc]", badge: "VIP", color: "#c084fc", video: "/frames/vip.mp4" },
 ];
 
@@ -287,6 +287,7 @@ export default function StudioTab({ username }: { username: string }) {
         <div className="relative w-44 h-44 mx-auto my-2 flex items-center justify-center">
           {selectedFrame.video ? (
             <video
+              key={selectedFrame.video}
               src={selectedFrame.video}
               autoPlay
               loop
