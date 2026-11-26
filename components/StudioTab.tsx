@@ -29,14 +29,12 @@ export default function StudioTab({ username }: { username: string }) {
   const depthCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const needsTextureSyncRef = useRef<boolean>(false);
   const effectRef = useRef<Effect3D>(effect3D);
-  const depthEstimatorRef = useRef<unknown>(null);
 
   useEffect(() => {
     effectRef.current = effect3D;
   }, [effect3D]);
 
-  // Fast fallback depth map (subject center + high-contrast edge separation)
-  const buildSmartFallbackDepth = (img: HTMLImageElement): HTMLCanvasElement => {
+  const buildDepthMap = (img: HTMLImageElement): HTMLCanvasElement => {
     const size = 256;
     const off = document.createElement("canvas");
     off.width = size;
@@ -46,14 +44,20 @@ export default function StudioTab({ username }: { username: string }) {
     const data = ctx.getImageData(0, 0, size, size).data;
     const out = ctx.createImageData(size, size);
 
-    // Sample border color to separate background from foreground subject
-    let br = 0, bg = 0, bb = 0, count = 0;
+    let br = 0;
+    let bg = 0;
+    let bb = 0;
+    let count = 0;
     for (let x = 0; x < size; x += 4) {
       const topIdx = x * 4;
-      br += data[topIdx]; bg += data[topIdx + 1]; bb += data[topIdx + 2];
+      br += data[topIdx];
+      bg += data[topIdx + 1];
+      bb += data[topIdx + 2];
       count++;
     }
-    br /= count; bg /= count; bb /= count;
+    br /= count;
+    bg /= count;
+    bb /= count;
 
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
@@ -68,7 +72,6 @@ export default function StudioTab({ username }: { username: string }) {
         const centerMask = Math.max(0, 1 - Math.pow(nx * nx + ny * ny, 0.85));
 
         const raw = centerMask * 0.65 + colorDiff * 0.35;
-        // S-curve contrast boost so foreground pops cleanly from background
         const contrasted = Math.min(1, Math.max(0, (raw - 0.25) * 1.65));
         const val = Math.round(contrasted * 255);
         out.data[idx] = val;
@@ -81,46 +84,26 @@ export default function StudioTab({ username }: { username: string }) {
     return off;
   };
 
-  // Real AI Depth Map generator (Depth Anything V2) with instant fallback
-  const generateAIDepthForImage = async (img: HTMLImageElement, srcUrl: string) => {
-    setIsProcessing3D(true);
-    setLoadingText("Extracting AI Depth Map...");
+  const applyImageWithDepth = (img: HTMLImageElement, showLoading: boolean) => {
+    if (showLoading) {
+      setIsProcessing3D(true);
+      setLoadingText("Extracting Depth Map...");
+    }
 
-    // Prepare instant fallback first so canvas is never blank
-    depthCanvasRef.current = buildSmartFallbackDepth(img);
+    depthCanvasRef.current = buildDepthMap(img);
     imgElementRef.current = img;
     needsTextureSyncRef.current = true;
 
-    try {
-      const { pipeline, env } = await import("@huggingface/transformers");
-      env.allowLocalModels = false;
-
-      if (!depthEstimatorRef.current) {
-        setLoadingText("Loading 3D Depth Model...");
-        depthEstimatorRef.current = await pipeline(
-          "depth-estimation",
-          "onnx-community/depth-anything-v2-small"
-        );
-      }
-
-      setLoadingText("Rendering Pop 3D Layers...");
-      const estimator = depthEstimatorRef.current as (
-        url: string
-      ) => Promise<{ depth: { toCanvas: () => HTMLCanvasElement } }>;
-      const result = await estimator(srcUrl);
-
-      if (result?.depth?.toCanvas) {
-        depthCanvasRef.current = result.depth.toCanvas();
-        needsTextureSyncRef.current = true;
-      }
-    } catch {
-      // Keeps smart fallback depth map seamlessly if device/network blocks WASM model
-    } finally {
-      setTimeout(() => setIsProcessing3D(false), 450);
+    if (showLoading) {
+      setTimeout(() => {
+        setLoadingText("Rendering Pop 3D Layers...");
+      }, 250);
+      setTimeout(() => {
+        setIsProcessing3D(false);
+      }, 650);
     }
   };
 
-  // Load default avatar graphic on mount
   useEffect(() => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
       <defs>
@@ -141,14 +124,11 @@ export default function StudioTab({ username }: { username: string }) {
     </svg>`;
     const img = new Image();
     img.onload = () => {
-      imgElementRef.current = img;
-      depthCanvasRef.current = buildSmartFallbackDepth(img);
-      needsTextureSyncRef.current = true;
+      applyImageWithDepth(img, false);
     };
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   }, []);
 
-  // WebGL Hypic "Pop 3D" Depth-Parallax + 3D Tilt Shader
   useEffect(() => {
     if (isVideo) return;
     const canvas = glCanvasRef.current;
@@ -178,8 +158,6 @@ export default function StudioTab({ username }: { username: string }) {
         vec2 centered = (v_uv - 0.5) / u_zoom + 0.5;
         float d = texture2D(u_depth, clamp(centered, 0.01, 0.99)).r;
 
-        // Foreground-anchored parallax: foreground (d ~ 1.0) locks & pops forward,
-        // while background (d ~ 0.0) sweeps dramatically behind it like Hypic Pop 3D
         float fgFactor = smoothstep(0.25, 0.85, d);
         vec2 popScale = (centered - 0.5) * (1.0 - fgFactor * u_pop) + 0.5;
         vec2 shift = u_offset * (0.85 - d * 1.15);
@@ -244,7 +222,6 @@ export default function StudioTab({ username }: { username: string }) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, depthCanvasRef.current);
       }
 
-      // 3.5-second seamless loop matching Hypic Pop 3D cadence
       const phase = (((now - start) % 3500) / 3500) * Math.PI * 2;
       const mode = effectRef.current;
 
@@ -254,7 +231,6 @@ export default function StudioTab({ username }: { username: string }) {
       let pop = 0.0;
 
       if (mode === "pop3d") {
-        // Hypic Pop 3D: smooth arc swing + rhythmic foreground zoom-pop
         ox = Math.sin(phase) * 0.075;
         oy = (Math.cos(phase) - 1.0) * 0.032;
         zoom = 1.13 + (0.5 - 0.5 * Math.cos(phase)) * 0.05;
@@ -295,9 +271,8 @@ export default function StudioTab({ username }: { username: string }) {
       setIsVideo(false);
       setVideoUrl(null);
       const img = new Image();
-      img.crossOrigin = "anonymous";
       img.onload = () => {
-        generateAIDepthForImage(img, url);
+        applyImageWithDepth(img, true);
       };
       img.src = url;
     }
@@ -359,7 +334,7 @@ export default function StudioTab({ username }: { username: string }) {
       <div className="ios-glass rounded-[32px] p-6 text-center relative overflow-hidden">
         <div className="flex justify-between items-center mb-4">
           <span className="text-[11px] font-bold uppercase tracking-widest text-cyan-300 flex items-center gap-1">
-            <Box className="w-3.5 h-3.5" /> Pop 3D AI Engine
+            <Box className="w-3.5 h-3.5" /> Pop 3D Engine
           </span>
           <span className="ios-glass-btn px-2.5 py-0.5 rounded-full text-[10px] font-bold text-white/80">
             3.5s Loop
@@ -388,7 +363,6 @@ export default function StudioTab({ username }: { username: string }) {
               <canvas ref={glCanvasRef} width={360} height={360} className="w-full h-full object-cover" />
             )}
 
-            {/* AI Depth Loading Overlay when image is uploaded */}
             {isProcessing3D && (
               <div className="absolute inset-0 z-30 bg-black/75 backdrop-blur-md flex flex-col items-center justify-center p-3 text-center">
                 <div className="w-8 h-8 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin mb-2" />
