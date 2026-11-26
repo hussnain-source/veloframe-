@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { Upload, Download, Share2, Crown, Check, Box, RefreshCw } from "lucide-react";
+import { Upload, Download, Share2, Crown, Check, Box, RefreshCw, Sparkles } from "lucide-react";
 
 const FRAMES = [
   { id: "cyber", name: "Cyber Neon", ring: "border-cyan-400 shadow-[0_0_25px_#22d3ee]", badge: "LIVE", color: "#22d3ee", video: "/frames/cyber.webm" },
@@ -10,13 +10,15 @@ const FRAMES = [
   { id: "void", name: "Phantom Purple", ring: "border-purple-400 shadow-[0_0_25px_#c084fc]", badge: "VIP", color: "#c084fc", video: "/frames/vip.mp4" },
 ];
 
-type Effect3D = "orbit" | "pop" | "swing" | "off";
+type Effect3D = "pop3d" | "orbit" | "swing" | "off";
 
 export default function StudioTab({ username }: { username: string }) {
   const [selectedFrame, setSelectedFrame] = useState(FRAMES[0]);
-  const [effect3D, setEffect3D] = useState<Effect3D>("orbit");
+  const [effect3D, setEffect3D] = useState<Effect3D>("pop3d");
   const [isVideo, setIsVideo] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [isProcessing3D, setIsProcessing3D] = useState(false);
+  const [loadingText, setLoadingText] = useState("Mapping 3D Depth...");
   const [isExporting, setIsExporting] = useState(false);
   const [progress, setProgress] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -24,12 +26,101 @@ export default function StudioTab({ username }: { username: string }) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgElementRef = useRef<HTMLImageElement | null>(null);
+  const depthCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const needsTextureSyncRef = useRef<boolean>(false);
   const effectRef = useRef<Effect3D>(effect3D);
+  const depthEstimatorRef = useRef<unknown>(null);
 
   useEffect(() => {
     effectRef.current = effect3D;
   }, [effect3D]);
 
+  // Fast fallback depth map (subject center + high-contrast edge separation)
+  const buildSmartFallbackDepth = (img: HTMLImageElement): HTMLCanvasElement => {
+    const size = 256;
+    const off = document.createElement("canvas");
+    off.width = size;
+    off.height = size;
+    const ctx = off.getContext("2d")!;
+    ctx.drawImage(img, 0, 0, size, size);
+    const data = ctx.getImageData(0, 0, size, size).data;
+    const out = ctx.createImageData(size, size);
+
+    // Sample border color to separate background from foreground subject
+    let br = 0, bg = 0, bb = 0, count = 0;
+    for (let x = 0; x < size; x += 4) {
+      const topIdx = x * 4;
+      br += data[topIdx]; bg += data[topIdx + 1]; bb += data[topIdx + 2];
+      count++;
+    }
+    br /= count; bg /= count; bb /= count;
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const idx = (y * size + x) * 4;
+        const dr = Math.abs(data[idx] - br);
+        const dg = Math.abs(data[idx + 1] - bg);
+        const db = Math.abs(data[idx + 2] - bb);
+        const colorDiff = Math.min(1, (dr + dg + db) / 380);
+
+        const nx = (x - size * 0.5) / (size * 0.48);
+        const ny = (y - size * 0.52) / (size * 0.52);
+        const centerMask = Math.max(0, 1 - Math.pow(nx * nx + ny * ny, 0.85));
+
+        const raw = centerMask * 0.65 + colorDiff * 0.35;
+        // S-curve contrast boost so foreground pops cleanly from background
+        const contrasted = Math.min(1, Math.max(0, (raw - 0.25) * 1.65));
+        const val = Math.round(contrasted * 255);
+        out.data[idx] = val;
+        out.data[idx + 1] = val;
+        out.data[idx + 2] = val;
+        out.data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(out, 0, 0);
+    return off;
+  };
+
+  // Real AI Depth Map generator (Depth Anything V2) with instant fallback
+  const generateAIDepthForImage = async (img: HTMLImageElement, srcUrl: string) => {
+    setIsProcessing3D(true);
+    setLoadingText("Extracting AI Depth Map...");
+
+    // Prepare instant fallback first so canvas is never blank
+    depthCanvasRef.current = buildSmartFallbackDepth(img);
+    imgElementRef.current = img;
+    needsTextureSyncRef.current = true;
+
+    try {
+      const { pipeline, env } = await import("@huggingface/transformers");
+      env.allowLocalModels = false;
+
+      if (!depthEstimatorRef.current) {
+        setLoadingText("Loading 3D Depth Model...");
+        depthEstimatorRef.current = await pipeline(
+          "depth-estimation",
+          "onnx-community/depth-anything-v2-small"
+        );
+      }
+
+      setLoadingText("Rendering Pop 3D Layers...");
+      const estimator = depthEstimatorRef.current as (
+        url: string
+      ) => Promise<{ depth: { toCanvas: () => HTMLCanvasElement } }>;
+      const result = await estimator(srcUrl);
+
+      if (result?.depth?.toCanvas) {
+        depthCanvasRef.current = result.depth.toCanvas();
+        needsTextureSyncRef.current = true;
+      }
+    } catch {
+      // Keeps smart fallback depth map seamlessly if device/network blocks WASM model
+    } finally {
+      setTimeout(() => setIsProcessing3D(false), 450);
+    }
+  };
+
+  // Load default avatar graphic on mount
   useEffect(() => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
       <defs>
@@ -51,10 +142,13 @@ export default function StudioTab({ username }: { username: string }) {
     const img = new Image();
     img.onload = () => {
       imgElementRef.current = img;
+      depthCanvasRef.current = buildSmartFallbackDepth(img);
+      needsTextureSyncRef.current = true;
     };
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   }, []);
 
+  // WebGL Hypic "Pop 3D" Depth-Parallax + 3D Tilt Shader
   useEffect(() => {
     if (isVideo) return;
     const canvas = glCanvasRef.current;
@@ -77,12 +171,21 @@ export default function StudioTab({ username }: { username: string }) {
       uniform sampler2D u_depth;
       uniform vec2 u_offset;
       uniform float u_zoom;
+      uniform float u_pop;
       varying vec2 v_uv;
+
       void main() {
         vec2 centered = (v_uv - 0.5) / u_zoom + 0.5;
-        float d = texture2D(u_depth, centered).r;
-        vec2 parallax = centered + u_offset * (d - 0.35);
-        gl_FragColor = texture2D(u_img, clamp(parallax, 0.002, 0.998));
+        float d = texture2D(u_depth, clamp(centered, 0.01, 0.99)).r;
+
+        // Foreground-anchored parallax: foreground (d ~ 1.0) locks & pops forward,
+        // while background (d ~ 0.0) sweeps dramatically behind it like Hypic Pop 3D
+        float fgFactor = smoothstep(0.25, 0.85, d);
+        vec2 popScale = (centered - 0.5) * (1.0 - fgFactor * u_pop) + 0.5;
+        vec2 shift = u_offset * (0.85 - d * 1.15);
+        vec2 finalUv = popScale + shift;
+
+        gl_FragColor = texture2D(u_img, clamp(finalUv, 0.004, 0.996));
       }
     `;
 
@@ -124,77 +227,55 @@ export default function StudioTab({ username }: { username: string }) {
 
     const uOffset = gl.getUniformLocation(prog, "u_offset");
     const uZoom = gl.getUniformLocation(prog, "u_zoom");
+    const uPop = gl.getUniformLocation(prog, "u_pop");
 
-    let lastImg: HTMLImageElement | null = null;
     let rafId: number;
     const start = performance.now();
 
-    const buildDepthMap = (img: HTMLImageElement) => {
-      const off = document.createElement("canvas");
-      off.width = 256;
-      off.height = 256;
-      const ctx = off.getContext("2d")!;
-      ctx.drawImage(img, 0, 0, 256, 256);
-      const data = ctx.getImageData(0, 0, 256, 256).data;
-      const out = ctx.createImageData(256, 256);
-
-      for (let y = 0; y < 256; y++) {
-        for (let x = 0; x < 256; x++) {
-          const idx = (y * 256 + x) * 4;
-          const lum = (data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114) / 255;
-          const dx = (x - 128) / 128;
-          const dy = (y - 118) / 128;
-          const radial = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) * 0.92);
-          const depth = Math.min(255, Math.round((radial * 0.72 + lum * 0.28) * 255));
-          out.data[idx] = depth;
-          out.data[idx + 1] = depth;
-          out.data[idx + 2] = depth;
-          out.data[idx + 3] = 255;
-        }
-      }
-      ctx.putImageData(out, 0, 0);
-      return off;
-    };
-
     const draw = (now: number) => {
-      const currentImg = imgElementRef.current;
-      if (currentImg && currentImg.complete && currentImg !== lastImg) {
-        lastImg = currentImg;
+      if (needsTextureSyncRef.current && imgElementRef.current && depthCanvasRef.current) {
+        needsTextureSyncRef.current = false;
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, imgTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, currentImg);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, imgElementRef.current);
 
-        const depthCanvas = buildDepthMap(currentImg);
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, depthTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, depthCanvas);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, depthCanvasRef.current);
       }
 
-      const phase = (((now - start) % 3000) / 3000) * Math.PI * 2;
+      // 3.5-second seamless loop matching Hypic Pop 3D cadence
+      const phase = (((now - start) % 3500) / 3500) * Math.PI * 2;
       const mode = effectRef.current;
 
       let ox = 0;
       let oy = 0;
-      let zoom = 1.08;
+      let zoom = 1.12;
+      let pop = 0.0;
 
-      if (mode === "orbit") {
-        ox = Math.cos(phase) * 0.055;
-        oy = Math.sin(phase) * 0.045;
-        zoom = 1.12;
-      } else if (mode === "pop") {
-        ox = Math.sin(phase) * 0.025;
-        oy = Math.cos(phase) * 0.02;
-        zoom = 1.11 + Math.sin(phase) * 0.05;
+      if (mode === "pop3d") {
+        // Hypic Pop 3D: smooth arc swing + rhythmic foreground zoom-pop
+        ox = Math.sin(phase) * 0.075;
+        oy = (Math.cos(phase) - 1.0) * 0.032;
+        zoom = 1.13 + (0.5 - 0.5 * Math.cos(phase)) * 0.05;
+        pop = (0.5 - 0.5 * Math.cos(phase)) * 0.085;
+      } else if (mode === "orbit") {
+        ox = Math.cos(phase) * 0.065;
+        oy = Math.sin(phase) * 0.05;
+        zoom = 1.13;
+        pop = 0.04;
       } else if (mode === "swing") {
-        ox = Math.sin(phase) * 0.07;
+        ox = Math.sin(phase) * 0.085;
         oy = 0;
-        zoom = 1.11;
+        zoom = 1.13;
+        pop = 0.03;
       } else {
         zoom = 1.02;
       }
 
       gl.uniform2f(uOffset, ox, oy);
       gl.uniform1f(uZoom, zoom);
+      gl.uniform1f(uPop, pop);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       rafId = requestAnimationFrame(draw);
     };
@@ -214,8 +295,9 @@ export default function StudioTab({ username }: { username: string }) {
       setIsVideo(false);
       setVideoUrl(null);
       const img = new Image();
+      img.crossOrigin = "anonymous";
       img.onload = () => {
-        imgElementRef.current = img;
+        generateAIDepthForImage(img, url);
       };
       img.src = url;
     }
@@ -241,7 +323,7 @@ export default function StudioTab({ username }: { username: string }) {
         const blob = new Blob(chunks, { type: "video/webm" });
         const link = document.createElement("a");
         link.href = URL.createObjectURL(blob);
-        link.download = `veloframe-3d-${username.toLowerCase()}.webm`;
+        link.download = `veloframe-pop3d-${username.toLowerCase()}.webm`;
         link.click();
         setIsExporting(false);
         setProgress(100);
@@ -250,16 +332,16 @@ export default function StudioTab({ username }: { username: string }) {
       recorder.start();
       const t0 = Date.now();
       const interval = setInterval(() => {
-        setProgress(Math.min(99, Math.round(((Date.now() - t0) / 3000) * 100)));
+        setProgress(Math.min(99, Math.round(((Date.now() - t0) / 3500) * 100)));
       }, 100);
 
       setTimeout(() => {
         clearInterval(interval);
         if (recorder.state !== "inactive") recorder.stop();
-      }, 3000);
+      }, 3500);
     } catch {
       const link = document.createElement("a");
-      link.download = `veloframe-3d-${username.toLowerCase()}.png`;
+      link.download = `veloframe-pop3d-${username.toLowerCase()}.png`;
       link.href = canvas.toDataURL("image/png");
       link.click();
       setIsExporting(false);
@@ -277,10 +359,10 @@ export default function StudioTab({ username }: { username: string }) {
       <div className="ios-glass rounded-[32px] p-6 text-center relative overflow-hidden">
         <div className="flex justify-between items-center mb-4">
           <span className="text-[11px] font-bold uppercase tracking-widest text-cyan-300 flex items-center gap-1">
-            <Box className="w-3.5 h-3.5" /> Naked-Eye 3D Engine
+            <Box className="w-3.5 h-3.5" /> Pop 3D AI Engine
           </span>
           <span className="ios-glass-btn px-2.5 py-0.5 rounded-full text-[10px] font-bold text-white/80">
-            3.0s Loop
+            3.5s Loop
           </span>
         </div>
 
@@ -298,13 +380,24 @@ export default function StudioTab({ username }: { username: string }) {
           ) : (
             <div className={`absolute inset-0 rounded-full border-[5px] ${selectedFrame.ring} animate-spin-slow`} />
           )}
-          <div className="w-36 h-36 rounded-full overflow-hidden bg-black/70 border border-white/20 relative z-10">
+
+          <div className="w-36 h-36 rounded-full overflow-hidden bg-black/75 border border-white/20 relative z-10">
             {isVideo && videoUrl ? (
               <video src={videoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
             ) : (
               <canvas ref={glCanvasRef} width={360} height={360} className="w-full h-full object-cover" />
             )}
+
+            {/* AI Depth Loading Overlay when image is uploaded */}
+            {isProcessing3D && (
+              <div className="absolute inset-0 z-30 bg-black/75 backdrop-blur-md flex flex-col items-center justify-center p-3 text-center">
+                <div className="w-8 h-8 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin mb-2" />
+                <Sparkles className="w-3.5 h-3.5 text-cyan-300 mb-0.5" />
+                <span className="text-[10px] font-bold text-white leading-tight">{loadingText}</span>
+              </div>
+            )}
           </div>
+
           <div
             style={{ borderColor: selectedFrame.color }}
             className="absolute -bottom-2 z-20 px-3 py-0.5 rounded-full bg-black/85 border text-[10px] font-extrabold tracking-widest text-white shadow-lg"
@@ -318,8 +411,8 @@ export default function StudioTab({ username }: { username: string }) {
         {!isVideo && (
           <div className="grid grid-cols-4 gap-1.5 mt-4">
             {[
+              { id: "pop3d", label: "Pop 3D" },
               { id: "orbit", label: "3D Orbit" },
-              { id: "pop", label: "3D Pop" },
               { id: "swing", label: "3D Swing" },
               { id: "off", label: "Flat" },
             ].map((m) => (
@@ -339,15 +432,17 @@ export default function StudioTab({ username }: { username: string }) {
         <input ref={fileRef} type="file" accept="image/*,video/*" onChange={handleUpload} className="hidden" />
         <button
           onClick={() => fileRef.current?.click()}
+          disabled={isProcessing3D}
           className="ios-glass-btn w-full mt-3 py-3.5 rounded-2xl text-sm font-bold text-cyan-200 flex items-center justify-center gap-2"
         >
-          <Upload className="w-4 h-4" /> Upload Photo (Auto-3D) or Video
+          <Upload className="w-4 h-4" />
+          {isProcessing3D ? "Generating Pop 3D..." : "Upload Photo (Pop 3D) or Video"}
         </button>
 
         <div className="grid grid-cols-2 gap-2.5 mt-3">
           <button
             onClick={handleExport3SecLoop}
-            disabled={isExporting}
+            disabled={isExporting || isProcessing3D}
             className="ios-glass-btn py-3 rounded-2xl text-xs font-extrabold text-white flex items-center justify-center gap-1.5 bg-gradient-to-r from-cyan-500/30 to-purple-500/30"
           >
             {isExporting ? (
@@ -356,7 +451,7 @@ export default function StudioTab({ username }: { username: string }) {
               </>
             ) : (
               <>
-                <Download className="w-4 h-4" /> Export 3s 3D Video
+                <Download className="w-4 h-4" /> Export Pop 3D Video
               </>
             )}
           </button>
