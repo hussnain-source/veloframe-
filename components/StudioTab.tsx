@@ -18,7 +18,7 @@ export default function StudioTab({ username }: { username: string }) {
   const [isVideo, setIsVideo] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [isProcessing3D, setIsProcessing3D] = useState(false);
-  const [loadingText, setLoadingText] = useState("Mapping 3D Depth...");
+  const [loadingText, setLoadingText] = useState("Preparing 3D Depth...");
   const [isExporting, setIsExporting] = useState(false);
   const [progress, setProgress] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -34,49 +34,32 @@ export default function StudioTab({ username }: { username: string }) {
     effectRef.current = effect3D;
   }, [effect3D]);
 
-  const buildDepthMap = (img: HTMLImageElement): HTMLCanvasElement => {
-    const size = 256;
+  // Smooth, low-frequency depth map to prevent sharp pixel tearing
+  const buildSmoothDepthMap = (img: HTMLImageElement): HTMLCanvasElement => {
+    const size = 128;
     const off = document.createElement("canvas");
     off.width = size;
     off.height = size;
     const ctx = off.getContext("2d")!;
+    ctx.filter = "blur(10px)";
     ctx.drawImage(img, 0, 0, size, size);
+    ctx.filter = "none";
+
     const data = ctx.getImageData(0, 0, size, size).data;
     const out = ctx.createImageData(size, size);
-
-    let br = 0;
-    let bg = 0;
-    let bb = 0;
-    let count = 0;
-    for (let x = 0; x < size; x += 4) {
-      const topIdx = x * 4;
-      br += data[topIdx];
-      bg += data[topIdx + 1];
-      bb += data[topIdx + 2];
-      count++;
-    }
-    br /= count;
-    bg /= count;
-    bb /= count;
 
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         const idx = (y * size + x) * 4;
-        const dr = Math.abs(data[idx] - br);
-        const dg = Math.abs(data[idx + 1] - bg);
-        const db = Math.abs(data[idx + 2] - bb);
-        const colorDiff = Math.min(1, (dr + dg + db) / 380);
-
-        const nx = (x - size * 0.5) / (size * 0.48);
-        const ny = (y - size * 0.52) / (size * 0.52);
-        const centerMask = Math.max(0, 1 - Math.pow(nx * nx + ny * ny, 0.85));
-
-        const raw = centerMask * 0.65 + colorDiff * 0.35;
-        const contrasted = Math.min(1, Math.max(0, (raw - 0.25) * 1.65));
-        const val = Math.round(contrasted * 255);
-        out.data[idx] = val;
-        out.data[idx + 1] = val;
-        out.data[idx + 2] = val;
+        const nx = (x - size * 0.5) / (size * 0.45);
+        const ny = (y - size * 0.5) / (size * 0.45);
+        const radial = Math.max(0, 1 - Math.min(1, Math.sqrt(nx * nx + ny * ny)));
+        const smoothRadial = radial * radial * (3 - 2 * radial);
+        const lum = (data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114) / 255;
+        const depth = Math.round((smoothRadial * 0.75 + lum * 0.25) * 255);
+        out.data[idx] = depth;
+        out.data[idx + 1] = depth;
+        out.data[idx + 2] = depth;
         out.data[idx + 3] = 255;
       }
     }
@@ -87,20 +70,20 @@ export default function StudioTab({ username }: { username: string }) {
   const applyImageWithDepth = (img: HTMLImageElement, showLoading: boolean) => {
     if (showLoading) {
       setIsProcessing3D(true);
-      setLoadingText("Extracting Depth Map...");
+      setLoadingText("Analyzing Subject & Depth...");
     }
 
-    depthCanvasRef.current = buildDepthMap(img);
+    depthCanvasRef.current = buildSmoothDepthMap(img);
     imgElementRef.current = img;
     needsTextureSyncRef.current = true;
 
     if (showLoading) {
       setTimeout(() => {
-        setLoadingText("Rendering Pop 3D Layers...");
-      }, 250);
+        setLoadingText("Applying Clean Pop 3D...");
+      }, 300);
       setTimeout(() => {
         setIsProcessing3D(false);
-      }, 650);
+      }, 750);
     }
   };
 
@@ -145,6 +128,8 @@ export default function StudioTab({ username }: { username: string }) {
         gl_Position = vec4(a_pos, 0.0, 1.0);
       }
     `;
+
+    // Subtle, artifact-free depth parallax: keeps edges crisp with zero tearing
     const fs = `
       precision mediump float;
       uniform sampler2D u_img;
@@ -155,15 +140,15 @@ export default function StudioTab({ username }: { username: string }) {
       varying vec2 v_uv;
 
       void main() {
-        vec2 centered = (v_uv - 0.5) / u_zoom + 0.5;
-        float d = texture2D(u_depth, clamp(centered, 0.01, 0.99)).r;
+        vec2 p = (v_uv - 0.5) / u_zoom + 0.5;
+        float d = texture2D(u_depth, clamp(p, 0.02, 0.98)).r;
 
-        float fgFactor = smoothstep(0.25, 0.85, d);
-        vec2 popScale = (centered - 0.5) * (1.0 - fgFactor * u_pop) + 0.5;
-        vec2 shift = u_offset * (0.85 - d * 1.15);
-        vec2 finalUv = popScale + shift;
+        // Gentle foreground lift + subtle background counter-drift without harsh tearing
+        float popScale = 1.0 - (d - 0.5) * u_pop;
+        vec2 lifted = (p - 0.5) * popScale + 0.5;
+        vec2 displaced = lifted + u_offset * (0.35 - d * 0.35);
 
-        gl_FragColor = texture2D(u_img, clamp(finalUv, 0.004, 0.996));
+        gl_FragColor = texture2D(u_img, clamp(displaced, 0.01, 0.99));
       }
     `;
 
@@ -222,7 +207,9 @@ export default function StudioTab({ username }: { username: string }) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, depthCanvasRef.current);
       }
 
+      // Smooth 3.5s loop
       const phase = (((now - start) % 3500) / 3500) * Math.PI * 2;
+      const wave = 0.5 - 0.5 * Math.cos(phase);
       const mode = effectRef.current;
 
       let ox = 0;
@@ -231,22 +218,22 @@ export default function StudioTab({ username }: { username: string }) {
       let pop = 0.0;
 
       if (mode === "pop3d") {
-        ox = Math.sin(phase) * 0.075;
-        oy = (Math.cos(phase) - 1.0) * 0.032;
-        zoom = 1.13 + (0.5 - 0.5 * Math.cos(phase)) * 0.05;
-        pop = (0.5 - 0.5 * Math.cos(phase)) * 0.085;
+        ox = Math.sin(phase) * 0.032;
+        oy = Math.sin(phase * 0.5) * 0.015;
+        zoom = 1.12 + wave * 0.04;
+        pop = 0.035 + wave * 0.025;
       } else if (mode === "orbit") {
-        ox = Math.cos(phase) * 0.065;
-        oy = Math.sin(phase) * 0.05;
-        zoom = 1.13;
-        pop = 0.04;
+        ox = Math.cos(phase) * 0.035;
+        oy = Math.sin(phase) * 0.025;
+        zoom = 1.12;
+        pop = 0.02;
       } else if (mode === "swing") {
-        ox = Math.sin(phase) * 0.085;
+        ox = Math.sin(phase) * 0.04;
         oy = 0;
-        zoom = 1.13;
-        pop = 0.03;
+        zoom = 1.12;
+        pop = 0.02;
       } else {
-        zoom = 1.02;
+        zoom = 1.04;
       }
 
       gl.uniform2f(uOffset, ox, oy);
