@@ -15,6 +15,7 @@ type Effect3D = "pop3d" | "orbit" | "swing" | "off";
 export default function StudioTab({ username }: { username: string }) {
   const [selectedFrame, setSelectedFrame] = useState(FRAMES[0]);
   const [effect3D, setEffect3D] = useState<Effect3D>("pop3d");
+  const [hasMedia, setHasMedia] = useState(false);
   const [isVideo, setIsVideo] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [isProcessing3D, setIsProcessing3D] = useState(false);
@@ -34,7 +35,6 @@ export default function StudioTab({ username }: { username: string }) {
     effectRef.current = effect3D;
   }, [effect3D]);
 
-  // Smooth, low-frequency depth map to prevent sharp pixel tearing
   const buildSmoothDepthMap = (img: HTMLImageElement): HTMLCanvasElement => {
     const size = 128;
     const off = document.createElement("canvas");
@@ -67,53 +67,25 @@ export default function StudioTab({ username }: { username: string }) {
     return off;
   };
 
-  const applyImageWithDepth = (img: HTMLImageElement, showLoading: boolean) => {
-    if (showLoading) {
-      setIsProcessing3D(true);
-      setLoadingText("Analyzing Subject & Depth...");
-    }
+  const applyImageWithDepth = (img: HTMLImageElement) => {
+    setIsProcessing3D(true);
+    setLoadingText("Analyzing Subject & Depth...");
 
     depthCanvasRef.current = buildSmoothDepthMap(img);
     imgElementRef.current = img;
     needsTextureSyncRef.current = true;
+    setHasMedia(true);
 
-    if (showLoading) {
-      setTimeout(() => {
-        setLoadingText("Applying Clean Pop 3D...");
-      }, 300);
-      setTimeout(() => {
-        setIsProcessing3D(false);
-      }, 750);
-    }
+    setTimeout(() => {
+      setLoadingText("Applying Clean Pop 3D...");
+    }, 300);
+    setTimeout(() => {
+      setIsProcessing3D(false);
+    }, 750);
   };
 
   useEffect(() => {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-      <defs>
-        <radialGradient id="g" cx="50%" cy="42%" r="65%">
-          <stop offset="0%" stop-color="#312e81"/>
-          <stop offset="60%" stop-color="#0f172a"/>
-          <stop offset="100%" stop-color="#020617"/>
-        </radialGradient>
-        <linearGradient id="v" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#22d3ee"/>
-          <stop offset="100%" stop-color="#c084fc"/>
-        </linearGradient>
-      </defs>
-      <rect width="512" height="512" fill="url(#g)"/>
-      <circle cx="256" cy="210" r="95" fill="#1e293b" stroke="url(#v)" stroke-width="8"/>
-      <path d="M175 200 Q256 168 337 200 L324 234 Q256 214 188 234 Z" fill="url(#v)"/>
-      <path d="M110 480 C110 360 402 360 402 480" fill="#1e293b" stroke="url(#v)" stroke-width="8"/>
-    </svg>`;
-    const img = new Image();
-    img.onload = () => {
-      applyImageWithDepth(img, false);
-    };
-    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-  }, []);
-
-  useEffect(() => {
-    if (isVideo) return;
+    if (isVideo || !hasMedia) return;
     const canvas = glCanvasRef.current;
     if (!canvas) return;
     const gl = canvas.getContext("webgl", { preserveDrawingBuffer: true });
@@ -129,7 +101,6 @@ export default function StudioTab({ username }: { username: string }) {
       }
     `;
 
-    // Subtle, artifact-free depth parallax: keeps edges crisp with zero tearing
     const fs = `
       precision mediump float;
       uniform sampler2D u_img;
@@ -143,7 +114,6 @@ export default function StudioTab({ username }: { username: string }) {
         vec2 p = (v_uv - 0.5) / u_zoom + 0.5;
         float d = texture2D(u_depth, clamp(p, 0.02, 0.98)).r;
 
-        // Gentle foreground lift + subtle background counter-drift without harsh tearing
         float popScale = 1.0 - (d - 0.5) * u_pop;
         vec2 lifted = (p - 0.5) * popScale + 0.5;
         vec2 displaced = lifted + u_offset * (0.35 - d * 0.35);
@@ -207,7 +177,6 @@ export default function StudioTab({ username }: { username: string }) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, depthCanvasRef.current);
       }
 
-      // Smooth 3.5s loop
       const phase = (((now - start) % 3500) / 3500) * Math.PI * 2;
       const wave = 0.5 - 0.5 * Math.cos(phase);
       const mode = effectRef.current;
@@ -245,7 +214,7 @@ export default function StudioTab({ username }: { username: string }) {
 
     rafId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafId);
-  }, [isVideo]);
+  }, [isVideo, hasMedia]);
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -254,12 +223,13 @@ export default function StudioTab({ username }: { username: string }) {
     if (file.type.startsWith("video/")) {
       setIsVideo(true);
       setVideoUrl(url);
+      setHasMedia(true);
     } else {
       setIsVideo(false);
       setVideoUrl(null);
       const img = new Image();
       img.onload = () => {
-        applyImageWithDepth(img, true);
+        applyImageWithDepth(img);
       };
       img.src = url;
     }
@@ -267,7 +237,7 @@ export default function StudioTab({ username }: { username: string }) {
 
   const handleExport3SecLoop = () => {
     const canvas = glCanvasRef.current;
-    if (!canvas || isExporting) return;
+    if (!canvas || isExporting || !hasMedia || isVideo) return;
 
     setIsExporting(true);
     setProgress(0);
@@ -337,21 +307,25 @@ export default function StudioTab({ username }: { username: string }) {
               loop
               muted
               playsInline
-              className={`absolute inset-0 w-full h-full rounded-full object-cover border-[5px] ${selectedFrame.ring}`}
+              className={`z-0 absolute inset-0 w-full h-full rounded-full object-cover border-[5px] ${selectedFrame.ring}`}
             />
           ) : (
-            <div className={`absolute inset-0 rounded-full border-[5px] ${selectedFrame.ring} animate-spin-slow`} />
+            <div className={`z-0 absolute inset-0 rounded-full border-[5px] ${selectedFrame.ring} animate-spin-slow`} />
           )}
 
-          <div className="w-36 h-36 rounded-full overflow-hidden bg-black/75 border border-white/20 relative z-10">
+          <div className="w-36 h-36 rounded-full overflow-hidden bg-black/85 border border-white/20 relative z-10 flex items-center justify-center">
             {isVideo && videoUrl ? (
               <video src={videoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
-            ) : (
+            ) : hasMedia ? (
               <canvas ref={glCanvasRef} width={360} height={360} className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-[11px] font-semibold text-white/60 px-3">
+                Upload a photo or video to preview
+              </span>
             )}
 
             {isProcessing3D && (
-              <div className="absolute inset-0 z-30 bg-black/75 backdrop-blur-md flex flex-col items-center justify-center p-3 text-center">
+              <div className="absolute inset-0 z-30 bg-black/80 backdrop-blur-md flex flex-col items-center justify-center p-3 text-center">
                 <div className="w-8 h-8 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin mb-2" />
                 <Sparkles className="w-3.5 h-3.5 text-cyan-300 mb-0.5" />
                 <span className="text-[10px] font-bold text-white leading-tight">{loadingText}</span>
@@ -403,8 +377,8 @@ export default function StudioTab({ username }: { username: string }) {
         <div className="grid grid-cols-2 gap-2.5 mt-3">
           <button
             onClick={handleExport3SecLoop}
-            disabled={isExporting || isProcessing3D}
-            className="ios-glass-btn py-3 rounded-2xl text-xs font-extrabold text-white flex items-center justify-center gap-1.5 bg-gradient-to-r from-cyan-500/30 to-purple-500/30"
+            disabled={isExporting || isProcessing3D || !hasMedia || isVideo}
+            className="ios-glass-btn py-3 rounded-2xl text-xs font-extrabold text-white flex items-center justify-center gap-1.5 bg-gradient-to-r from-cyan-500/30 to-purple-500/30 disabled:opacity-50"
           >
             {isExporting ? (
               <>
