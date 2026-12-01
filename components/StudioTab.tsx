@@ -12,6 +12,11 @@ const FRAMES = [
 
 type Effect3D = "pop3d" | "orbit" | "swing" | "off";
 
+const RING_MASK_STYLE: React.CSSProperties = {
+  WebkitMaskImage: "radial-gradient(circle, transparent 61%, black 63%)",
+  maskImage: "radial-gradient(circle, transparent 61%, black 63%)",
+};
+
 export default function StudioTab({ username }: { username: string }) {
   const [selectedFrame, setSelectedFrame] = useState(FRAMES[0]);
   const [effect3D, setEffect3D] = useState<Effect3D>("pop3d");
@@ -287,7 +292,7 @@ export default function StudioTab({ username }: { username: string }) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-24">
       <div className="ios-glass rounded-[32px] p-6 text-center relative overflow-hidden">
         <div className="flex justify-between items-center mb-4">
           <span className="text-[11px] font-bold uppercase tracking-widest text-cyan-300 flex items-center gap-1">
@@ -307,13 +312,17 @@ export default function StudioTab({ username }: { username: string }) {
               loop
               muted
               playsInline
+              style={RING_MASK_STYLE}
               className={`z-0 absolute inset-0 w-full h-full rounded-full object-cover border-[5px] ${selectedFrame.ring}`}
             />
           ) : (
-            <div className={`z-0 absolute inset-0 rounded-full border-[5px] ${selectedFrame.ring} animate-spin-slow`} />
+            <div
+              style={RING_MASK_STYLE}
+              className={`z-0 absolute inset-0 rounded-full border-[5px] ${selectedFrame.ring} animate-spin-slow`}
+            />
           )}
 
-          <div className="w-36 h-36 rounded-full overflow-hidden bg-black/85 border border-white/20 relative z-10 flex items-center justify-center">
+          <div className="w-36 h-36 rounded-full overflow-hidden bg-black/90 border border-white/20 relative z-10 flex items-center justify-center">
             {isVideo && videoUrl ? (
               <video src={videoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
             ) : hasMedia ? (
@@ -378,23 +387,23 @@ export default function StudioTab({ username }: { username: string }) {
           <button
             onClick={handleExport3SecLoop}
             disabled={isExporting || isProcessing3D || !hasMedia || isVideo}
-            className="ios-glass-btn py-3 rounded-2xl text-xs font-extrabold text-white flex items-center justify-center gap-1.5 bg-gradient-to-r from-cyan-500/30 to-purple-500/30 disabled:opacity-50"
+            className="ios-glass-btn py-3 px-2 rounded-2xl text-[11px] font-extrabold text-white flex items-center justify-center gap-1.5 whitespace-nowrap bg-gradient-to-r from-cyan-500/30 to-purple-500/30 disabled:opacity-50"
           >
             {isExporting ? (
               <>
-                <RefreshCw className="w-4 h-4 animate-spin" /> {progress}%
+                <RefreshCw className="w-4 h-4 animate-spin shrink-0" /> {progress}%
               </>
             ) : (
               <>
-                <Download className="w-4 h-4" /> Export Pop 3D Video
+                <Download className="w-4 h-4 shrink-0" /> Export Pop 3D Video
               </>
             )}
           </button>
           <button
             onClick={handleShare}
-            className="ios-glass-btn py-3 rounded-2xl text-xs font-extrabold text-white flex items-center justify-center gap-1.5"
+            className="ios-glass-btn py-3 px-2 rounded-2xl text-[11px] font-extrabold text-white flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
-            {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Share2 className="w-4 h-4" />}
+            {copied ? <Check className="w-4 h-4 text-emerald-400 shrink-0" /> : <Share2 className="w-4 h-4 shrink-0" />}
             {copied ? "Link Copied" : "Bio Card Link"}
           </button>
         </div>
@@ -421,6 +430,7 @@ export default function StudioTab({ username }: { username: string }) {
                   loop
                   muted
                   playsInline
+                  style={RING_MASK_STYLE}
                   className={`w-7 h-7 rounded-full object-cover border-2 shrink-0 ${f.ring}`}
                 />
               ) : (
