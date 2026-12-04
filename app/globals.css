@@ -16,16 +16,23 @@ body {
   66% { transform: translate(-25px, 25px) scale(0.92); }
 }
 
+@keyframes bgKenBurns {
+  0% { transform: scale(1.02) translate3d(0px, 0px, 0); }
+  50% { transform: scale(1.08) translate3d(-8px, -10px, 0); }
+  100% { transform: scale(1.04) translate3d(6px, 8px, 0); }
+}
+
 .aurora-blob-1 { animation: floatAurora 11s ease-in-out infinite; }
 .aurora-blob-2 { animation: floatAurora 14s ease-in-out infinite reverse; }
 .aurora-blob-3 { animation: floatAurora 17s ease-in-out infinite 2s; }
+.bg-kenburns { animation: bgKenBurns 24s ease-in-out infinite alternate; }
 
 .ios-glass {
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  background: rgba(12, 14, 22, 0.56);
+  backdrop-filter: blur(24px) saturate(175%);
+  -webkit-backdrop-filter: blur(24px) saturate(175%);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.45), inset 0 1px 0 0 rgba(255, 255, 255, 0.2);
+  box-shadow: 0 10px 36px 0 rgba(0, 0, 0, 0.55), inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
 }
 
 .ios-glass-btn {
@@ -33,11 +40,11 @@ body {
   backdrop-filter: blur(18px) saturate(180%);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.28);
   transition: all 0.2s ease;
 }
 
 .ios-glass-btn:active {
   transform: scale(0.96);
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.22);
 }
