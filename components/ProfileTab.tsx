@@ -1,110 +1,78 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { User, Sparkles, Check, LogOut } from "lucide-react";
-
-type WallpaperOption = {
-  id: string;
-  label: string;
-};
-
-const WALLPAPERS: WallpaperOption[] = [
-  { id: "black-hole", label: "Black Hole" },
-  { id: "adapt-eclipse", label: "ADAPT Eclipse" },
-  { id: "shadow-king", label: "Shadow King" },
-  { id: "ios-aurora", label: "iOS Aurora" },
-];
-
-const PROFILE_STORAGE_KEY = "veloframe_profile_state_v1";
+import React, { useState, useEffect, useRef } from "react";
+import { User, Sparkles, Check, RotateCcw } from "lucide-react";
+import {
+  WALLPAPERS,
+  DEFAULT_USERNAME,
+  sanitizeUsername,
+} from "../lib/veloframe";
 
 export default function ProfileTab({
   username,
-  onUsernameChange,
+  email,
+  isSignedIn,
   wallpaper,
-  onWallpaperChange,
+  onSaveProfile,
+  onSelectWallpaper,
+  onResetProfile,
 }: {
   username: string;
-  onUsernameChange?: (nextName: string) => void;
-  wallpaper?: string;
-  onWallpaperChange?: (nextWallpaper: string) => void;
+  email: string;
+  isSignedIn: boolean;
+  wallpaper: string;
+  onSaveProfile: (nextHandle: string, nextEmail: string) => void;
+  onSelectWallpaper: (nextWallpaper: string) => void;
+  onResetProfile: () => void;
 }) {
   const [handleInput, setHandleInput] = useState(username);
-  const [emailInput, setEmailInput] = useState("");
-  const [selectedWallpaper, setSelectedWallpaper] = useState(wallpaper || WALLPAPERS[0].id);
-  const [isSignedIn, setIsSignedIn] = useState(false);
+  const [emailInput, setEmailInput] = useState(email);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setHandleInput(username);
   }, [username]);
 
   useEffect(() => {
-    if (wallpaper) {
-      setSelectedWallpaper(wallpaper);
-    }
-  }, [wallpaper]);
+    setEmailInput(email);
+  }, [email]);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed.handle) {
-          setHandleInput(parsed.handle);
-          onUsernameChange?.(parsed.handle);
-        }
-        if (typeof parsed.email === "string") setEmailInput(parsed.email);
-        if (typeof parsed.isSignedIn === "boolean") setIsSignedIn(parsed.isSignedIn);
-        if (parsed.wallpaper) {
-          setSelectedWallpaper(parsed.wallpaper);
-          onWallpaperChange?.(parsed.wallpaper);
-        }
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
       }
-    } catch {
-      // Ignore storage errors
-    }
-  }, [onUsernameChange, onWallpaperChange]);
+    };
+  }, []);
 
-  const persistState = (nextHandle: string, nextEmail: string, nextSignedIn: boolean, nextWall: string) => {
-    try {
-      localStorage.setItem(
-        PROFILE_STORAGE_KEY,
-        JSON.stringify({
-          handle: nextHandle,
-          email: nextEmail,
-          isSignedIn: nextSignedIn,
-          wallpaper: nextWall,
-        })
-      );
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = handleInput.trim().replace(/^@+/, "") || "HUXNAIN_BRAND";
-    setHandleInput(cleaned);
-    setIsSignedIn(true);
-    onUsernameChange?.(cleaned);
-    persistState(cleaned, emailInput.trim(), true, selectedWallpaper);
+    const cleanedHandle = sanitizeUsername(handleInput);
+    const trimmedEmail = emailInput.trim();
+
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setFormError("Please enter a valid email address or leave it blank.");
+      return;
+    }
+
+    setFormError(null);
+    setHandleInput(cleanedHandle);
+    setEmailInput(trimmedEmail);
+    onSaveProfile(cleanedHandle, trimmedEmail);
+
     setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 1800);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+    timerRef.current = window.setTimeout(() => setSavedNotice(false), 1800);
   };
 
-  const handleSelectWallpaper = (id: string) => {
-    setSelectedWallpaper(id);
-    onWallpaperChange?.(id);
-    persistState(handleInput, emailInput, isSignedIn, id);
-  };
-
-  const handleSignOut = () => {
-    setIsSignedIn(false);
-    persistState(handleInput, emailInput, false, selectedWallpaper);
-  };
+  const previewHandle = sanitizeUsername(handleInput || DEFAULT_USERNAME);
 
   return (
-    <div className="space-y-4 pb-24">
+    <div className="space-y-4">
       <div className="ios-glass rounded-[28px] p-5">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
@@ -116,23 +84,28 @@ export default function ProfileTab({
           </span>
         </div>
 
-        <div className="text-sm font-bold text-white mb-3">@{handleInput}</div>
+        <div className="text-sm font-bold text-white mb-3">@{previewHandle}</div>
 
-        <form onSubmit={handleSaveProfile} className="space-y-2.5">
+        <form onSubmit={handleSave} className="space-y-2.5">
           <input
             type="text"
             value={handleInput}
             onChange={(e) => setHandleInput(e.target.value)}
             placeholder="Enter your username..."
+            maxLength={24}
             className="w-full rounded-2xl bg-black/40 border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-cyan-400"
           />
           <input
             type="email"
             value={emailInput}
             onChange={(e) => setEmailInput(e.target.value)}
-            placeholder="Enter your email..."
+            placeholder="Enter your email (optional)..."
             className="w-full rounded-2xl bg-black/40 border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-cyan-400"
           />
+
+          {formError && (
+            <div className="text-[11px] text-rose-300 px-1">{formError}</div>
+          )}
 
           <div className="flex gap-2 pt-1">
             <button
@@ -148,38 +121,55 @@ export default function ProfileTab({
               )}
             </button>
 
-            {isSignedIn && (
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="ios-glass-btn px-3.5 py-2.5 rounded-2xl text-xs font-bold text-white/80 flex items-center gap-1"
-              >
-                <LogOut className="w-3.5 h-3.5" /> Reset
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onResetProfile}
+              className="ios-glass-btn px-3.5 py-2.5 rounded-2xl text-xs font-bold text-white/80 flex items-center gap-1"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Reset
+            </button>
           </div>
         </form>
       </div>
 
       <div className="ios-glass rounded-[28px] p-5">
-        <div className="flex items-center gap-2 mb-3">
-          <Sparkles className="w-4 h-4 text-purple-300" />
-          <h2 className="text-sm font-bold text-white">Live Wallpaper Theme</h2>
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-purple-300" />
+            <h2 className="text-sm font-bold text-white">Background Theme</h2>
+          </div>
+          <span className="text-[10px] text-white/55">6 Themes</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           {WALLPAPERS.map((w) => (
             <button
               key={w.id}
               type="button"
-              onClick={() => handleSelectWallpaper(w.id)}
-              className={`ios-glass-btn py-2.5 px-3 rounded-2xl text-xs font-bold text-left ${
-                selectedWallpaper === w.id
-                  ? "ring-1 ring-cyan-400 text-cyan-200 bg-white/15"
-                  : "text-white/75"
+              onClick={() => onSelectWallpaper(w.id)}
+              className={`ios-glass-btn p-2.5 rounded-2xl text-left flex items-center gap-2.5 ${
+                wallpaper === w.id
+                  ? "ring-2 ring-cyan-400 text-cyan-200 bg-white/15"
+                  : "text-white/80"
               }`}
             >
-              {w.label}
+              {w.imageSrc ? (
+                <img
+                  src={w.imageSrc}
+                  alt={w.label}
+                  className="w-9 h-9 rounded-xl object-cover border border-white/20 shrink-0"
+                />
+              ) : w.videoSrc ? (
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-800 to-black border border-white/20 flex items-center justify-center text-[9px] font-extrabold text-cyan-300 shrink-0">
+                  LIVE
+                </div>
+              ) : (
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500/50 via-purple-500/50 to-emerald-400/40 border border-white/20 shrink-0" />
+              )}
+              <div className="min-w-0">
+                <div className="text-xs font-bold truncate">{w.label}</div>
+                <div className="text-[10px] text-white/55 truncate">{w.subtitle}</div>
+              </div>
             </button>
           ))}
         </div>
