@@ -1,12 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import { Home, Compass, Link2, User, Zap, Image as ImageIcon } from "lucide-react";
+import React, { useState, useEffect } from "react";
 import StudioTab from "../components/StudioTab";
 import ExploreTab from "../components/ExploreTab";
 import ConnectTab from "../components/ConnectTab";
 import ProfileTab from "../components/ProfileTab";
-import PrivacyGate from "../components/PrivacyGate";
 import {
   FRAMES,
   WALLPAPERS,
@@ -24,115 +22,86 @@ import {
 
 type TabId = "studio" | "explore" | "connect" | "profile";
 
+interface SavedProfileData {
+  handle?: string;
+  email?: string;
+  isSignedIn?: boolean;
+  wallpaper?: string;
+}
+
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabId>("studio");
-  const [showPrivacyGate, setShowPrivacyGate] = useState(false);
-
-  const [username, setUsername] = useState(DEFAULT_USERNAME);
-  const [email, setEmail] = useState("");
-  const [isSignedIn, setIsSignedIn] = useState(false);
-  const [wallpaper, setWallpaper] = useState(DEFAULT_WALLPAPER_ID);
-  const [selectedFrameId, setSelectedFrameId] = useState(FRAMES[0].id);
+  const [username, setUsername] = useState<string>(DEFAULT_USERNAME);
+  const [email, setEmail] = useState<string>("");
+  const [isSignedIn, setIsSignedIn] = useState<boolean>(false);
+  const [wallpaper, setWallpaper] = useState<string>(DEFAULT_WALLPAPER_ID);
+  const [selectedFrameId, setSelectedFrameId] = useState<string>(FRAMES[0].id);
   const [connectedPlatforms, setConnectedPlatforms] = useState<ConnectedPlatformsMap>({});
   const [exportedClip, setExportedClip] = useState<ExportedClip | null>(null);
-  const [isSharedPreview, setIsSharedPreview] = useState(false);
-
-  const exportedClipUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
-    try {
-      const hideGate = localStorage.getItem(STORAGE_KEYS.privacyAccepted);
-      if (hideGate !== "true") {
-        setShowPrivacyGate(true);
-      }
-    } catch {
-      // Ignore storage errors
-    }
+    const savedProfile = readStorageJson<SavedProfileData>(STORAGE_KEYS.profile);
+    let nextHandle = DEFAULT_USERNAME;
+    let nextEmail = "";
+    let nextSignedIn = false;
+    let nextWallpaper = DEFAULT_WALLPAPER_ID;
 
-    const savedProfile = readStorageJson(STORAGE_KEYS.profile);
     if (savedProfile) {
       if (typeof savedProfile.handle === "string" && savedProfile.handle.trim()) {
-        setUsername(sanitizeUsername(savedProfile.handle));
+        nextHandle = sanitizeUsername(savedProfile.handle);
       }
       if (typeof savedProfile.email === "string") {
-        setEmail(savedProfile.email);
+        nextEmail = savedProfile.email;
       }
       if (typeof savedProfile.isSignedIn === "boolean") {
-        setIsSignedIn(savedProfile.isSignedIn);
+        nextSignedIn = savedProfile.isSignedIn;
       }
       if (
         typeof savedProfile.wallpaper === "string" &&
         WALLPAPERS.some((w) => w.id === savedProfile.wallpaper)
       ) {
-        setWallpaper(savedProfile.wallpaper);
+        nextWallpaper = savedProfile.wallpaper;
       }
     }
 
-    const savedPlatforms = readStorageJson(STORAGE_KEYS.connected);
-    if (savedPlatforms) {
-      setConnectedPlatforms(normalizeConnectedPlatforms(savedPlatforms));
-    }
-
-    const params = new URLSearchParams(window.location.search);
-    const sharedUser = params.get("u");
-    const sharedFrame = params.get("f");
-
-    if (sharedUser && sharedUser.trim()) {
-      setUsername(sanitizeUsername(sharedUser));
-      setIsSharedPreview(true);
-    }
-    if (sharedFrame && FRAMES.some((f) => f.id === sharedFrame)) {
-      setSelectedFrameId(sharedFrame);
-    }
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (exportedClipUrlRef.current) {
-        URL.revokeObjectURL(exportedClipUrlRef.current);
-      }
-    };
-  }, []);
-
-  const handleSetExportedClip = (nextClip: ExportedClip | null) => {
-    if (exportedClipUrlRef.current && exportedClipUrlRef.current !== nextClip?.url) {
-      URL.revokeObjectURL(exportedClipUrlRef.current);
-    }
-    exportedClipUrlRef.current = nextClip?.url ?? null;
-    setExportedClip(nextClip);
-  };
-
-  const handleAcceptPrivacy = (dontShowAgain: boolean) => {
-    if (dontShowAgain) {
-      try {
-        localStorage.setItem(STORAGE_KEYS.privacyAccepted, "true");
-      } catch {
-        // Ignore storage errors
-      }
-    }
-    setShowPrivacyGate(false);
-  };
-
-  const handleSaveProfile = (nextHandle: string, nextEmail: string) => {
     setUsername(nextHandle);
     setEmail(nextEmail);
-    setIsSignedIn(true);
+    setIsSignedIn(nextSignedIn);
+    setWallpaper(nextWallpaper);
+
+    const savedConnected = readStorageJson<unknown>(STORAGE_KEYS.connected);
+    setConnectedPlatforms(normalizeConnectedPlatforms(savedConnected));
+  }, []);
+
+  const persistProfile = (
+    nextHandle: string,
+    nextEmail: string,
+    nextSignedIn: boolean,
+    nextWallpaper: string
+  ) => {
     writeStorageJson(STORAGE_KEYS.profile, {
       handle: nextHandle,
       email: nextEmail,
-      isSignedIn: true,
-      wallpaper,
+      isSignedIn: nextSignedIn,
+      wallpaper: nextWallpaper,
     });
   };
 
+  const handleSaveProfile = (nextHandleRaw: string, nextEmailRaw: string) => {
+    const cleaned = sanitizeUsername(nextHandleRaw);
+    const trimmedEmail = nextEmailRaw.trim();
+    setUsername(cleaned);
+    setEmail(trimmedEmail);
+    setIsSignedIn(true);
+    persistProfile(cleaned, trimmedEmail, true, wallpaper);
+  };
+
   const handleSelectWallpaper = (nextWallpaper: string) => {
-    setWallpaper(nextWallpaper);
-    writeStorageJson(STORAGE_KEYS.profile, {
-      handle: username,
-      email,
-      isSignedIn,
-      wallpaper: nextWallpaper,
-    });
+    const validId = WALLPAPERS.some((w) => w.id === nextWallpaper)
+      ? nextWallpaper
+      : DEFAULT_WALLPAPER_ID;
+    setWallpaper(validId);
+    persistProfile(username, email, isSignedIn, validId);
   };
 
   const handleResetProfile = () => {
@@ -140,128 +109,59 @@ export default function HomePage() {
     setEmail("");
     setIsSignedIn(false);
     setWallpaper(DEFAULT_WALLPAPER_ID);
-    try {
-      localStorage.removeItem(STORAGE_KEYS.profile);
-    } catch {
-      // Ignore storage errors
-    }
+    persistProfile(DEFAULT_USERNAME, "", false, DEFAULT_WALLPAPER_ID);
   };
 
   const handleUpdatePlatform = (id: string, next: ConnectedPlatformState) => {
     setConnectedPlatforms((prev) => {
-      const updated = { ...prev, [id]: next };
+      const updated: ConnectedPlatformsMap = {
+        ...prev,
+        [id]: {
+          enabled: Boolean(next.enabled),
+          handle: typeof next.handle === "string" ? next.handle : "",
+        },
+      };
       writeStorageJson(STORAGE_KEYS.connected, updated);
       return updated;
     });
   };
 
-  const handleSelectFrameAndOpenStudio = (frameId: string) => {
-    if (FRAMES.some((f) => f.id === frameId)) {
-      setSelectedFrameId(frameId);
-    }
-    setActiveTab("studio");
-  };
-
-  const currentWallpaper =
+  const activeWallpaperObj =
     WALLPAPERS.find((w) => w.id === wallpaper) ?? WALLPAPERS[0];
 
-  const handleCycleWallpaper = () => {
-    const idx = WALLPAPERS.findIndex((w) => w.id === currentWallpaper.id);
-    const next = WALLPAPERS[(idx + 1) % WALLPAPERS.length];
-    handleSelectWallpaper(next.id);
-  };
-
-  const navItems: { id: TabId; label: string; icon: typeof Home }[] = [
-    { id: "studio", label: "Studio", icon: Home },
-    { id: "explore", label: "Explore", icon: Compass },
-    { id: "connect", label: "Connect", icon: Link2 },
-    { id: "profile", label: "Profile", icon: User },
-  ];
-
   return (
-    <div className="relative min-h-screen overflow-x-hidden">
-      {showPrivacyGate && <PrivacyGate onAccept={handleAcceptPrivacy} />}
+    <div className="min-h-screen relative text-white overflow-x-hidden" data-wallpaper={wallpaper}>
+      {activeWallpaperObj.src ? (
+        <div
+          className="fixed inset-0 -z-10 bg-cover bg-center transition-all duration-300"
+          style={{ backgroundImage: `url("${activeWallpaperObj.src}")` }}
+        >
+          <div className="absolute inset-0 bg-black/45" />
+        </div>
+      ) : (
+        <div className="fixed inset-0 -z-10 bg-gradient-to-b from-slate-950 via-zinc-950 to-black" />
+      )}
 
-      {/* Live Wallpaper Layer */}
-      <div className="fixed inset-0 -z-10 pointer-events-none overflow-hidden bg-[#03040a]">
-        {currentWallpaper.imageSrc ? (
-          <>
-            <img
-              key={currentWallpaper.imageSrc}
-              src={currentWallpaper.imageSrc}
-              alt={currentWallpaper.label}
-              className="bg-kenburns w-full h-full object-cover opacity-90"
-            />
-            <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/30 to-black/70" />
-          </>
-        ) : currentWallpaper.videoSrc ? (
-          <>
-            <video
-              key={currentWallpaper.videoSrc}
-              src={currentWallpaper.videoSrc}
-              autoPlay
-              loop
-              muted
-              playsInline
-              className="w-full h-full object-cover opacity-80 scale-105"
-            />
-            <div className="absolute inset-0 bg-black/45" />
-          </>
-        ) : (
-          <>
-            <div className="aurora-blob-1 absolute -top-20 -left-20 w-80 h-80 rounded-full bg-cyan-500/30 blur-[90px]" />
-            <div className="aurora-blob-2 absolute top-1/3 -right-20 w-96 h-96 rounded-full bg-purple-600/30 blur-[100px]" />
-            <div className="aurora-blob-3 absolute -bottom-24 left-1/4 w-80 h-80 rounded-full bg-emerald-500/20 blur-[90px]" />
-          </>
-        )}
-      </div>
-
-      <main className="max-w-md mx-auto min-h-screen px-4 pt-4 pb-28">
-        {/* Top Bar */}
-        <header className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-cyan-400 to-purple-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
-              <Zap className="w-4 h-4 text-white" />
-            </div>
-            <div>
-              <div className="text-sm font-extrabold tracking-tight text-white leading-none">
-                VeloFrame
-              </div>
-              <div className="text-[10px] text-cyan-200/75 mt-0.5">
-                @{username}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleCycleWallpaper}
-            title="Tap to switch background theme"
-            className="ios-glass-btn px-3 py-1.5 rounded-full text-[10px] font-bold text-white/90 flex items-center gap-1.5"
-          >
-            <ImageIcon className="w-3 h-3 text-amber-300" />
-            <span>{currentWallpaper.label}</span>
-          </button>
-        </header>
-
-        {/* Keep StudioTab mounted across tab switches so uploaded media and WebGL state persist */}
-        <div className={activeTab === "studio" ? "block" : "hidden"}>
+      <main className="max-w-md mx-auto min-h-screen px-4 pt-4 pb-24">
+        {activeTab === "studio" && (
           <StudioTab
             username={username}
             selectedFrameId={selectedFrameId}
             onSelectFrameId={setSelectedFrameId}
             connectedPlatforms={connectedPlatforms}
             exportedClip={exportedClip}
-            onExportedClip={handleSetExportedClip}
+            onExportedClip={setExportedClip}
             onOpenConnectTab={() => setActiveTab("connect")}
-            isSharedPreview={isSharedPreview}
           />
-        </div>
+        )}
 
         {activeTab === "explore" && (
           <ExploreTab
             selectedFrameId={selectedFrameId}
-            onSelectFrameAndOpenStudio={handleSelectFrameAndOpenStudio}
+            onSelectFrameAndOpenStudio={(frameId: string) => {
+              setSelectedFrameId(frameId);
+              setActiveTab("studio");
+            }}
           />
         )}
 
@@ -278,39 +178,36 @@ export default function HomePage() {
         {activeTab === "profile" && (
           <ProfileTab
             username={username}
+            onUsernameChange={(nextName) => {
+              const cleaned = sanitizeUsername(nextName);
+              setUsername(cleaned);
+              persistProfile(cleaned, email, isSignedIn, wallpaper);
+            }}
             email={email}
             isSignedIn={isSignedIn}
             wallpaper={wallpaper}
+            onWallpaperChange={handleSelectWallpaper}
             onSaveProfile={handleSaveProfile}
             onSelectWallpaper={handleSelectWallpaper}
             onResetProfile={handleResetProfile}
           />
         )}
-      </main>
 
-      <nav className="fixed bottom-4 left-0 right-0 z-40 px-4 pointer-events-none">
-        <div className="ios-glass max-w-md mx-auto rounded-full p-1.5 grid grid-cols-4 gap-1 pointer-events-auto">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center justify-center py-2 rounded-full transition ${
-                  isActive
-                    ? "bg-white/20 text-cyan-200 shadow-inner"
-                    : "text-white/65 hover:text-white"
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                <span className="text-[10px] font-bold mt-0.5">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+        <nav className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 ios-glass rounded-full px-3 py-2 flex gap-2">
+          {(["studio", "explore", "connect", "profile"] as TabId[]).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold capitalize ${
+                activeTab === tab ? "bg-white/20 text-cyan-200" : "text-white/75"
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
+        </nav>
+      </main>
     </div>
   );
 }
