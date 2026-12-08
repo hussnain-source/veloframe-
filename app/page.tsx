@@ -26,8 +26,8 @@ type StudioTabProps = {
   isSharedPreview?: boolean;
 };
 
-export default function StudioTab({
-  username,
+export default function HomePage() {
+
   selectedFrameId,
   onSelectFrameId,
   exportedClip,
