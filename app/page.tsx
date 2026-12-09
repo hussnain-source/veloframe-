@@ -7,6 +7,7 @@ import ExploreTab from "../components/ExploreTab";
 import ConnectTab from "../components/ConnectTab";
 import ProfileTab from "../components/ProfileTab";
 import PrivacyGate from "../components/PrivacyGate";
+import ConnectPopup from "../components/ConnectPopup";
 import {
   FRAMES,
   WALLPAPERS,
@@ -27,6 +28,8 @@ type TabId = "studio" | "explore" | "connect" | "profile";
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabId>("studio");
   const [showPrivacyGate, setShowPrivacyGate] = useState(false);
+  const [showConnectPopup, setShowConnectPopup] = useState(false);
+  const [connectNotice, setConnectNotice] = useState<string | null>(null);
 
   const [username, setUsername] = useState(DEFAULT_USERNAME);
   const [email, setEmail] = useState("");
@@ -44,6 +47,10 @@ export default function HomePage() {
       const hideGate = localStorage.getItem(STORAGE_KEYS.privacyAccepted);
       if (hideGate !== "true") {
         setShowPrivacyGate(true);
+      }
+      const promptSeen = localStorage.getItem(STORAGE_KEYS.connectPromptSeen);
+      if (promptSeen !== "true") {
+        setShowConnectPopup(true);
       }
     } catch {
       // Ignore storage errors
@@ -76,6 +83,8 @@ export default function HomePage() {
     const params = new URLSearchParams(window.location.search);
     const sharedUser = params.get("u");
     const sharedFrame = params.get("f");
+    const tumblrStatus = params.get("tumblr");
+    const tumblrHandleParam = params.get("handle");
 
     if (sharedUser && sharedUser.trim()) {
       setUsername(sanitizeUsername(sharedUser));
@@ -83,6 +92,61 @@ export default function HomePage() {
     }
     if (sharedFrame && FRAMES.some((f) => f.id === sharedFrame)) {
       setSelectedFrameId(sharedFrame);
+    }
+
+    if (tumblrStatus) {
+      if (tumblrStatus === "connected") {
+        const rawHandle = (tumblrHandleParam ?? "").trim();
+        const tumblrHandle = rawHandle ? sanitizeUsername(rawHandle) : "";
+        setConnectedPlatforms((prev) => {
+          const updated: ConnectedPlatformsMap = {
+            ...prev,
+            tumblr: { enabled: true, handle: tumblrHandle },
+          };
+          writeStorageJson(STORAGE_KEYS.connected, updated);
+          return updated;
+        });
+        setConnectNotice(
+          tumblrHandle
+            ? `Logged in with Tumblr as @${tumblrHandle}.`
+            : "Logged in with Tumblr. Your account is now connected."
+        );
+        setActiveTab("connect");
+        try {
+          localStorage.setItem(STORAGE_KEYS.connectPromptSeen, "true");
+        } catch {
+          // Ignore storage errors
+        }
+        setShowConnectPopup(false);
+      } else if (tumblrStatus === "disconnected") {
+        setConnectedPlatforms((prev) => {
+          const updated: ConnectedPlatformsMap = {
+            ...prev,
+            tumblr: { enabled: false, handle: "" },
+          };
+          writeStorageJson(STORAGE_KEYS.connected, updated);
+          return updated;
+        });
+        setConnectNotice("Tumblr has been disconnected.");
+        setActiveTab("connect");
+      } else if (tumblrStatus === "not_configured") {
+        setConnectNotice(
+          "Tumblr login is not configured yet. Add TUMBLR_CLIENT_ID and TUMBLR_CLIENT_SECRET in your Vercel environment variables."
+        );
+        setActiveTab("connect");
+      } else {
+        setConnectNotice("Tumblr login could not be completed. Please try again.");
+        setActiveTab("connect");
+      }
+
+      params.delete("tumblr");
+      params.delete("handle");
+      const remainingQuery = params.toString();
+      window.history.replaceState(
+        {},
+        "",
+        `${window.location.pathname}${remainingQuery ? `?${remainingQuery}` : ""}`
+      );
     }
   }, []);
 
@@ -111,6 +175,24 @@ export default function HomePage() {
       }
     }
     setShowPrivacyGate(false);
+  };
+
+  const markConnectPromptSeen = () => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.connectPromptSeen, "true");
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleConnectPopupConnect = () => {
+    markConnectPromptSeen();
+    setShowConnectPopup(false);
+  };
+
+  const handleConnectPopupClose = () => {
+    markConnectPromptSeen();
+    setShowConnectPopup(false);
   };
 
   const handleSaveProfile = (nextHandle: string, nextEmail: string) => {
@@ -181,6 +263,9 @@ export default function HomePage() {
   return (
     <div className="relative min-h-screen overflow-x-hidden">
       {showPrivacyGate && <PrivacyGate onAccept={handleAcceptPrivacy} />}
+      {showConnectPopup && !showPrivacyGate && (
+        <ConnectPopup onConnect={handleConnectPopupConnect} onClose={handleConnectPopupClose} />
+      )}
 
       {/* Live Wallpaper Layer */}
       <div className="fixed inset-0 -z-10 pointer-events-none overflow-hidden bg-[#03040a]">
@@ -243,6 +328,20 @@ export default function HomePage() {
             <span>{currentWallpaper.label}</span>
           </button>
         </header>
+
+        {connectNotice && (
+          <div className="ios-glass rounded-2xl px-4 py-3 mb-4 flex items-start justify-between gap-3 text-[11px] text-cyan-100">
+            <span>{connectNotice}</span>
+            <button
+              type="button"
+              onClick={() => setConnectNotice(null)}
+              className="text-white/50 hover:text-white/80 shrink-0"
+              aria-label="Dismiss notification"
+            >
+              ×
+            </button>
+          </div>
+        )}
 
         {/* Keep StudioTab mounted across tab switches so uploaded media and WebGL state persist */}
         <div className={activeTab === "studio" ? "block" : "hidden"}>

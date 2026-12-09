@@ -28,6 +28,8 @@ export type PlatformConfig = {
   accent: string;
   placeholder: string;
   buildUrl: (handle: string) => string | null;
+  authPath?: string;
+  disconnectPath?: string;
 };
 
 export type ConnectedPlatformState = {
@@ -60,6 +62,7 @@ export const STORAGE_KEYS = {
   privacyAccepted: "veloframe_hide_privacy",
   profile: "veloframe_profile_state_v1",
   connected: "veloframe_connected_platforms_v1",
+  connectPromptSeen: "veloframe_connect_prompt_seen_v1",
 } as const;
 
 export const FRAMES: FrameOption[] = [
@@ -144,6 +147,19 @@ export const WALLPAPERS: WallpaperOption[] = [
 ];
 
 export const PLATFORMS: PlatformConfig[] = [
+  {
+    id: "tumblr",
+    name: "Tumblr",
+    subtitle: "One-tap login & profile link",
+    accent: "text-sky-300",
+    placeholder: "your Tumblr handle",
+    authPath: "/api/auth/tumblr",
+    disconnectPath: "/api/auth/tumblr/disconnect",
+    buildUrl: (h) => {
+      const clean = h.trim().replace(/^@+/, "");
+      return clean ? `https://www.tumblr.com/${encodeURIComponent(clean)}` : null;
+    },
+  },
   {
     id: "instagram",
     name: "Instagram",

@@ -162,23 +162,41 @@ export default function ConnectTab({
                       Open <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => handleToggle(item.id)}
-                    className={`ios-glass-btn px-3.5 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-1.5 ${
-                      isLinked
-                        ? "ring-1 ring-emerald-400 text-emerald-300 bg-emerald-500/15"
-                        : "text-white"
-                    }`}
-                  >
-                    {isLinked ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" /> Connected
-                      </>
+                  {item.authPath ? (
+                    isLinked ? (
+                      <a
+                        href={item.disconnectPath}
+                        className="ios-glass-btn px-3 py-2 rounded-2xl text-[11px] font-bold text-white/70 flex items-center gap-1"
+                      >
+                        Disconnect
+                      </a>
                     ) : (
-                      "Connect"
-                    )}
-                  </button>
+                      <a
+                        href={item.authPath}
+                        className="ios-glass-btn px-3.5 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-1.5 ring-1 ring-sky-400 text-sky-200 bg-sky-500/15"
+                      >
+                        <Link2 className="w-3.5 h-3.5" /> Connect with {item.name}
+                      </a>
+                    )
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleToggle(item.id)}
+                      className={`ios-glass-btn px-3.5 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-1.5 ${
+                        isLinked
+                          ? "ring-1 ring-emerald-400 text-emerald-300 bg-emerald-500/15"
+                          : "text-white"
+                      }`}
+                    >
+                      {isLinked ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" /> Connected
+                        </>
+                      ) : (
+                        "Connect"
+                      )}
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -189,6 +207,12 @@ export default function ConnectTab({
                 placeholder={item.placeholder}
                 className="w-full rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-cyan-400"
               />
+
+              {item.authPath && !isLinked && (
+                <p className="text-[10px] text-white/45">
+                  You&apos;ll be redirected to {item.name} to authorize VeloFrame, then brought straight back.
+                </p>
+              )}
             </div>
           );
         })}
