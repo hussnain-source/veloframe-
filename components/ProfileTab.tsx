@@ -138,7 +138,7 @@ export default function ProfileTab({
             <Sparkles className="w-4 h-4 text-purple-300" />
             <h2 className="text-sm font-bold text-white">Background Theme</h2>
           </div>
-          <span className="text-[10px] text-white/55">6 Themes</span>
+          <span className="text-[10px] text-white/55">{WALLPAPERS.length} Themes</span>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">

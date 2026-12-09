@@ -2,23 +2,38 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { Upload, Download, Share2, Crown, Check, Box, RefreshCw, Sparkles } from "lucide-react";
-
-const FRAMES = [
-  { id: "cyber", name: "Cyber Neon", ring: "border-cyan-400 shadow-[0_0_25px_#22d3ee]", badge: "LIVE", color: "#22d3ee", video: "/frames/cyber.webm" },
-  { id: "mythic", name: "Conqueror Gold", ring: "border-amber-400 shadow-[0_0_25px_#fbbf24]", badge: "PRO", color: "#fbbf24", video: "/frames/mythic.webm" },
-  { id: "inferno", name: "Hellfire Ring", ring: "border-rose-500 shadow-[0_0_25px_#f43f5e]", badge: "HOT", color: "#f43f5e", video: "/frames/inferno.mp4" },
-  { id: "void", name: "Phantom Purple", ring: "border-purple-400 shadow-[0_0_25px_#c084fc]", badge: "VIP", color: "#c084fc", video: "/frames/vip.mp4" },
-];
+import {
+  FRAMES,
+  RING_MASK_STYLE,
+  LOOP_DURATION_MS,
+  ConnectedPlatformsMap,
+  ExportedClip,
+  pickSupportedVideoMimeType,
+  extensionForMimeType,
+  shareClipWithWebShare,
+} from "../lib/veloframe";
 
 type Effect3D = "pop3d" | "orbit" | "swing" | "off";
 
-const RING_MASK_STYLE: React.CSSProperties = {
-  WebkitMaskImage: "radial-gradient(circle, transparent 61%, black 63%)",
-  maskImage: "radial-gradient(circle, transparent 61%, black 63%)",
+type StudioTabProps = {
+  username: string;
+  selectedFrameId: string;
+  onSelectFrameId: (frameId: string) => void;
+  connectedPlatforms: ConnectedPlatformsMap;
+  exportedClip: ExportedClip | null;
+  onExportedClip: (clip: ExportedClip | null) => void;
+  onOpenConnectTab: () => void;
+  isSharedPreview?: boolean;
 };
 
-export default function StudioTab({ username }: { username: string }) {
-  const [selectedFrame, setSelectedFrame] = useState(FRAMES[0]);
+export default function StudioTab({
+  username,
+  selectedFrameId,
+  onSelectFrameId,
+  exportedClip,
+  onExportedClip,
+}: StudioTabProps) {
+  const selectedFrame = FRAMES.find((f) => f.id === selectedFrameId) ?? FRAMES[0];
   const [effect3D, setEffect3D] = useState<Effect3D>("pop3d");
   const [hasMedia, setHasMedia] = useState(false);
   const [isVideo, setIsVideo] = useState(false);
@@ -182,7 +197,7 @@ export default function StudioTab({ username }: { username: string }) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, depthCanvasRef.current);
       }
 
-      const phase = (((now - start) % 3500) / 3500) * Math.PI * 2;
+      const phase = (((now - start) % LOOP_DURATION_MS) / LOOP_DURATION_MS) * Math.PI * 2;
       const wave = 0.5 - 0.5 * Math.cos(phase);
       const mode = effectRef.current;
 
@@ -248,8 +263,10 @@ export default function StudioTab({ username }: { username: string }) {
     setProgress(0);
 
     try {
+      const mimeType = pickSupportedVideoMimeType();
+      const ext = extensionForMimeType(mimeType);
       const stream = canvas.captureStream(30);
-      const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+      const recorder = new MediaRecorder(stream, { mimeType });
       const chunks: BlobPart[] = [];
 
       recorder.ondataavailable = (e) => {
@@ -257,10 +274,15 @@ export default function StudioTab({ username }: { username: string }) {
       };
 
       recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: "video/webm" });
+        const blob = new Blob(chunks, { type: mimeType });
+        const clipUrl = URL.createObjectURL(blob);
+        const filename = `veloframe-pop3d-${username.toLowerCase()}.${ext}`;
+
+        onExportedClip({ url: clipUrl, blob, filename, mimeType });
+
         const link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        link.download = `veloframe-pop3d-${username.toLowerCase()}.webm`;
+        link.href = clipUrl;
+        link.download = filename;
         link.click();
         setIsExporting(false);
         setProgress(100);
@@ -269,13 +291,13 @@ export default function StudioTab({ username }: { username: string }) {
       recorder.start();
       const t0 = Date.now();
       const interval = setInterval(() => {
-        setProgress(Math.min(99, Math.round(((Date.now() - t0) / 3500) * 100)));
+        setProgress(Math.min(99, Math.round(((Date.now() - t0) / LOOP_DURATION_MS) * 100)));
       }, 100);
 
       setTimeout(() => {
         clearInterval(interval);
         if (recorder.state !== "inactive") recorder.stop();
-      }, 3500);
+      }, LOOP_DURATION_MS);
     } catch {
       const link = document.createElement("a");
       link.download = `veloframe-pop3d-${username.toLowerCase()}.png`;
@@ -285,7 +307,11 @@ export default function StudioTab({ username }: { username: string }) {
     }
   };
 
-  const handleShare = () => {
+  const handleShare = async () => {
+    if (exportedClip) {
+      const shared = await shareClipWithWebShare(exportedClip, username);
+      if (shared === "shared") return;
+    }
     navigator.clipboard?.writeText(`${window.location.origin}/?u=${username}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -418,7 +444,7 @@ export default function StudioTab({ username }: { username: string }) {
           {FRAMES.map((f) => (
             <button
               key={f.id}
-              onClick={() => setSelectedFrame(f)}
+              onClick={() => onSelectFrameId(f.id)}
               className={`ios-glass-btn p-3 rounded-2xl text-left flex items-center gap-3 ${
                 selectedFrame.id === f.id ? "ring-2 ring-cyan-400 bg-white/15" : ""
               }`}
@@ -446,4 +472,4 @@ export default function StudioTab({ username }: { username: string }) {
       </div>
     </div>
   );
-              }
+}

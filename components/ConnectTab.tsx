@@ -42,7 +42,7 @@ export default function ConnectTab({
     setShareNote(null);
     const result = await shareClipWithWebShare(exportedClip, username);
     if (result === "shared") {
-      setShareNote("3s loop shared via your device Share Sheet.");
+      setShareNote("3.5s loop shared via your device Share Sheet.");
     } else if (result === "unsupported") {
       setShareNote("Direct file sharing isn't supported here — download the video and upload it in your app.");
     } else if (result === "failed") {
@@ -74,7 +74,7 @@ export default function ConnectTab({
         </div>
 
         <p className="text-xs text-white/65">
-          Save your handles for @{username} and push your exported 3-second loop to your channels via your device Share Sheet.
+          Save your handles for @{username} and push your exported 3.5-second loop to your channels via your device Share Sheet.
         </p>
 
         {exportedClip ? (
@@ -88,7 +88,7 @@ export default function ConnectTab({
               className="w-12 h-12 rounded-xl object-cover border border-white/20 shrink-0 bg-black"
             />
             <div className="flex-1 min-w-0">
-              <div className="text-xs font-bold text-white truncate">3s Loop Ready</div>
+              <div className="text-xs font-bold text-white truncate">3.5s Loop Ready</div>
               <div className="text-[10px] text-white/60 truncate">{exportedClip.filename}</div>
             </div>
             <button
@@ -101,7 +101,7 @@ export default function ConnectTab({
             <button
               type="button"
               onClick={handleDownloadClip}
-              aria-label="Download 3s clip"
+              aria-label="Download 3.5s clip"
               className="ios-glass-btn p-2 rounded-xl text-white shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
@@ -111,7 +111,7 @@ export default function ConnectTab({
           <div className="rounded-2xl bg-white/5 border border-white/10 p-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-white/70">
               <Film className="w-4 h-4 text-cyan-300 shrink-0" />
-              <span>Generate a 3s video in Studio first to share it across apps.</span>
+              <span>Generate a 3.5s video in Studio first to share it across apps.</span>
             </div>
             <button
               type="button"
@@ -132,7 +132,7 @@ export default function ConnectTab({
         <div className="rounded-2xl bg-black/30 border border-white/10 px-3 py-2 flex items-start gap-2 text-[11px] text-white/60">
           <Info className="w-3.5 h-3.5 text-cyan-300 shrink-0 mt-0.5" />
           <span>
-            Social platforms do not let browser apps auto-replace profile avatars via API. Connect your handles here, then tap <b>Share</b> or open any destination to post your 3s loop.
+            Social platforms do not let browser apps auto-replace profile avatars via API. Connect your handles here, then tap <b>Share</b> or open any destination to post your 3.5s loop.
           </span>
         </div>
       </div>

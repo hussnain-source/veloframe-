@@ -1,475 +1,313 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
-import { Upload, Download, Share2, Crown, Check, Box, RefreshCw, Sparkles } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import { Home, Compass, Link2, User, Zap, Image as ImageIcon } from "lucide-react";
+import StudioTab from "../components/StudioTab";
+import ExploreTab from "../components/ExploreTab";
+import ConnectTab from "../components/ConnectTab";
+import ProfileTab from "../components/ProfileTab";
+import PrivacyGate from "../components/PrivacyGate";
 import {
   FRAMES,
-  RING_MASK_STYLE,
-  LOOP_DURATION_MS,
+  WALLPAPERS,
+  DEFAULT_USERNAME,
+  DEFAULT_WALLPAPER_ID,
+  STORAGE_KEYS,
   ConnectedPlatformsMap,
+  ConnectedPlatformState,
   ExportedClip,
-  pickSupportedVideoMimeType,
-  extensionForMimeType,
-  shareClipWithWebShare,
+  sanitizeUsername,
+  readStorageJson,
+  writeStorageJson,
+  normalizeConnectedPlatforms,
 } from "../lib/veloframe";
 
-type Effect3D = "pop3d" | "orbit" | "swing" | "off";
-
-type StudioTabProps = {
-  username: string;
-  selectedFrameId: string;
-  onSelectFrameId: (frameId: string) => void;
-  connectedPlatforms: ConnectedPlatformsMap;
-  exportedClip: ExportedClip | null;
-  onExportedClip: (clip: ExportedClip | null) => void;
-  onOpenConnectTab: () => void;
-  isSharedPreview?: boolean;
-};
+type TabId = "studio" | "explore" | "connect" | "profile";
 
 export default function HomePage() {
+  const [activeTab, setActiveTab] = useState<TabId>("studio");
+  const [showPrivacyGate, setShowPrivacyGate] = useState(false);
 
-  selectedFrameId,
-  onSelectFrameId,
-  exportedClip,
-  onExportedClip,
-}: StudioTabProps) {
-  const selectedFrame = FRAMES.find((f) => f.id === selectedFrameId) ?? FRAMES[0];
-  const [effect3D, setEffect3D] = useState<Effect3D>("pop3d");
-  const [hasMedia, setHasMedia] = useState(false);
-  const [isVideo, setIsVideo] = useState(false);
-  const [videoUrl, setVideoUrl] = useState<string | null>(null);
-  const [isProcessing3D, setIsProcessing3D] = useState(false);
-  const [loadingText, setLoadingText] = useState("Preparing 3D Depth...");
-  const [isExporting, setIsExporting] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [copied, setCopied] = useState(false);
+  const [username, setUsername] = useState(DEFAULT_USERNAME);
+  const [email, setEmail] = useState("");
+  const [isSignedIn, setIsSignedIn] = useState(false);
+  const [wallpaper, setWallpaper] = useState(DEFAULT_WALLPAPER_ID);
+  const [selectedFrameId, setSelectedFrameId] = useState(FRAMES[0].id);
+  const [connectedPlatforms, setConnectedPlatforms] = useState<ConnectedPlatformsMap>({});
+  const [exportedClip, setExportedClip] = useState<ExportedClip | null>(null);
+  const [isSharedPreview, setIsSharedPreview] = useState(false);
 
-  const fileRef = useRef<HTMLInputElement | null>(null);
-  const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const imgElementRef = useRef<HTMLImageElement | null>(null);
-  const depthCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const needsTextureSyncRef = useRef<boolean>(false);
-  const effectRef = useRef<Effect3D>(effect3D);
+  const exportedClipUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
-    effectRef.current = effect3D;
-  }, [effect3D]);
-
-  const buildSmoothDepthMap = (img: HTMLImageElement): HTMLCanvasElement => {
-    const size = 128;
-    const off = document.createElement("canvas");
-    off.width = size;
-    off.height = size;
-    const ctx = off.getContext("2d")!;
-    ctx.filter = "blur(10px)";
-    ctx.drawImage(img, 0, 0, size, size);
-    ctx.filter = "none";
-
-    const data = ctx.getImageData(0, 0, size, size).data;
-    const out = ctx.createImageData(size, size);
-
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const idx = (y * size + x) * 4;
-        const nx = (x - size * 0.5) / (size * 0.45);
-        const ny = (y - size * 0.5) / (size * 0.45);
-        const radial = Math.max(0, 1 - Math.min(1, Math.sqrt(nx * nx + ny * ny)));
-        const smoothRadial = radial * radial * (3 - 2 * radial);
-        const lum = (data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114) / 255;
-        const depth = Math.round((smoothRadial * 0.75 + lum * 0.25) * 255);
-        out.data[idx] = depth;
-        out.data[idx + 1] = depth;
-        out.data[idx + 2] = depth;
-        out.data[idx + 3] = 255;
-      }
-    }
-    ctx.putImageData(out, 0, 0);
-    return off;
-  };
-
-  const applyImageWithDepth = (img: HTMLImageElement) => {
-    setIsProcessing3D(true);
-    setLoadingText("Analyzing Subject & Depth...");
-
-    depthCanvasRef.current = buildSmoothDepthMap(img);
-    imgElementRef.current = img;
-    needsTextureSyncRef.current = true;
-    setHasMedia(true);
-
-    setTimeout(() => {
-      setLoadingText("Applying Clean Pop 3D...");
-    }, 300);
-    setTimeout(() => {
-      setIsProcessing3D(false);
-    }, 750);
-  };
-
-  useEffect(() => {
-    if (isVideo || !hasMedia) return;
-    const canvas = glCanvasRef.current;
-    if (!canvas) return;
-    const gl = canvas.getContext("webgl", { preserveDrawingBuffer: true });
-    if (!gl) return;
-
-    const vs = `
-      attribute vec2 a_pos;
-      varying vec2 v_uv;
-      void main() {
-        v_uv = a_pos * 0.5 + 0.5;
-        v_uv.y = 1.0 - v_uv.y;
-        gl_Position = vec4(a_pos, 0.0, 1.0);
-      }
-    `;
-
-    const fs = `
-      precision mediump float;
-      uniform sampler2D u_img;
-      uniform sampler2D u_depth;
-      uniform vec2 u_offset;
-      uniform float u_zoom;
-      uniform float u_pop;
-      varying vec2 v_uv;
-
-      void main() {
-        vec2 p = (v_uv - 0.5) / u_zoom + 0.5;
-        float d = texture2D(u_depth, clamp(p, 0.02, 0.98)).r;
-
-        float popScale = 1.0 - (d - 0.5) * u_pop;
-        vec2 lifted = (p - 0.5) * popScale + 0.5;
-        vec2 displaced = lifted + u_offset * (0.35 - d * 0.35);
-
-        gl_FragColor = texture2D(u_img, clamp(displaced, 0.01, 0.99));
-      }
-    `;
-
-    const compile = (type: number, src: string) => {
-      const s = gl.createShader(type)!;
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      return s;
-    };
-
-    const prog = gl.createProgram()!;
-    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
-    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
-    gl.linkProgram(prog);
-    gl.useProgram(prog);
-
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    const loc = gl.getAttribLocation(prog, "a_pos");
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-
-    const makeTex = (unit: number) => {
-      const t = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      return t;
-    };
-
-    const imgTex = makeTex(0);
-    const depthTex = makeTex(1);
-    gl.uniform1i(gl.getUniformLocation(prog, "u_img"), 0);
-    gl.uniform1i(gl.getUniformLocation(prog, "u_depth"), 1);
-
-    const uOffset = gl.getUniformLocation(prog, "u_offset");
-    const uZoom = gl.getUniformLocation(prog, "u_zoom");
-    const uPop = gl.getUniformLocation(prog, "u_pop");
-
-    let rafId: number;
-    const start = performance.now();
-
-    const draw = (now: number) => {
-      if (needsTextureSyncRef.current && imgElementRef.current && depthCanvasRef.current) {
-        needsTextureSyncRef.current = false;
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, imgTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, imgElementRef.current);
-
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, depthTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, depthCanvasRef.current);
-      }
-
-      const phase = (((now - start) % LOOP_DURATION_MS) / LOOP_DURATION_MS) * Math.PI * 2;
-      const wave = 0.5 - 0.5 * Math.cos(phase);
-      const mode = effectRef.current;
-
-      let ox = 0;
-      let oy = 0;
-      let zoom = 1.12;
-      let pop = 0.0;
-
-      if (mode === "pop3d") {
-        ox = Math.sin(phase) * 0.032;
-        oy = Math.sin(phase * 0.5) * 0.015;
-        zoom = 1.12 + wave * 0.04;
-        pop = 0.035 + wave * 0.025;
-      } else if (mode === "orbit") {
-        ox = Math.cos(phase) * 0.035;
-        oy = Math.sin(phase) * 0.025;
-        zoom = 1.12;
-        pop = 0.02;
-      } else if (mode === "swing") {
-        ox = Math.sin(phase) * 0.04;
-        oy = 0;
-        zoom = 1.12;
-        pop = 0.02;
-      } else {
-        zoom = 1.04;
-      }
-
-      gl.uniform2f(uOffset, ox, oy);
-      gl.uniform1f(uZoom, zoom);
-      gl.uniform1f(uPop, pop);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      rafId = requestAnimationFrame(draw);
-    };
-
-    rafId = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(rafId);
-  }, [isVideo, hasMedia]);
-
-  const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    if (file.type.startsWith("video/")) {
-      setIsVideo(true);
-      setVideoUrl(url);
-      setHasMedia(true);
-    } else {
-      setIsVideo(false);
-      setVideoUrl(null);
-      const img = new Image();
-      img.onload = () => {
-        applyImageWithDepth(img);
-      };
-      img.src = url;
-    }
-  };
-
-  const handleExport3SecLoop = () => {
-    const canvas = glCanvasRef.current;
-    if (!canvas || isExporting || !hasMedia || isVideo) return;
-
-    setIsExporting(true);
-    setProgress(0);
-
     try {
-      const mimeType = pickSupportedVideoMimeType();
-      const ext = extensionForMimeType(mimeType);
-      const stream = canvas.captureStream(30);
-      const recorder = new MediaRecorder(stream, { mimeType });
-      const chunks: BlobPart[] = [];
-
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
-      };
-
-      recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: mimeType });
-        const clipUrl = URL.createObjectURL(blob);
-        const filename = `veloframe-pop3d-${username.toLowerCase()}.${ext}`;
-
-        onExportedClip({ url: clipUrl, blob, filename, mimeType });
-
-        const link = document.createElement("a");
-        link.href = clipUrl;
-        link.download = filename;
-        link.click();
-        setIsExporting(false);
-        setProgress(100);
-      };
-
-      recorder.start();
-      const t0 = Date.now();
-      const interval = setInterval(() => {
-        setProgress(Math.min(99, Math.round(((Date.now() - t0) / LOOP_DURATION_MS) * 100)));
-      }, 100);
-
-      setTimeout(() => {
-        clearInterval(interval);
-        if (recorder.state !== "inactive") recorder.stop();
-      }, LOOP_DURATION_MS);
+      const hideGate = localStorage.getItem(STORAGE_KEYS.privacyAccepted);
+      if (hideGate !== "true") {
+        setShowPrivacyGate(true);
+      }
     } catch {
-      const link = document.createElement("a");
-      link.download = `veloframe-pop3d-${username.toLowerCase()}.png`;
-      link.href = canvas.toDataURL("image/png");
-      link.click();
-      setIsExporting(false);
+      // Ignore storage errors
+    }
+
+    const savedProfile = readStorageJson(STORAGE_KEYS.profile);
+    if (savedProfile) {
+      if (typeof savedProfile.handle === "string" && savedProfile.handle.trim()) {
+        setUsername(sanitizeUsername(savedProfile.handle));
+      }
+      if (typeof savedProfile.email === "string") {
+        setEmail(savedProfile.email);
+      }
+      if (typeof savedProfile.isSignedIn === "boolean") {
+        setIsSignedIn(savedProfile.isSignedIn);
+      }
+      if (
+        typeof savedProfile.wallpaper === "string" &&
+        WALLPAPERS.some((w) => w.id === savedProfile.wallpaper)
+      ) {
+        setWallpaper(savedProfile.wallpaper);
+      }
+    }
+
+    const savedPlatforms = readStorageJson(STORAGE_KEYS.connected);
+    if (savedPlatforms) {
+      setConnectedPlatforms(normalizeConnectedPlatforms(savedPlatforms));
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const sharedUser = params.get("u");
+    const sharedFrame = params.get("f");
+
+    if (sharedUser && sharedUser.trim()) {
+      setUsername(sanitizeUsername(sharedUser));
+      setIsSharedPreview(true);
+    }
+    if (sharedFrame && FRAMES.some((f) => f.id === sharedFrame)) {
+      setSelectedFrameId(sharedFrame);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (exportedClipUrlRef.current) {
+        URL.revokeObjectURL(exportedClipUrlRef.current);
+      }
+    };
+  }, []);
+
+  const handleSetExportedClip = (nextClip: ExportedClip | null) => {
+    if (exportedClipUrlRef.current && exportedClipUrlRef.current !== nextClip?.url) {
+      URL.revokeObjectURL(exportedClipUrlRef.current);
+    }
+    exportedClipUrlRef.current = nextClip?.url ?? null;
+    setExportedClip(nextClip);
+  };
+
+  const handleAcceptPrivacy = (dontShowAgain: boolean) => {
+    if (dontShowAgain) {
+      try {
+        localStorage.setItem(STORAGE_KEYS.privacyAccepted, "true");
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    setShowPrivacyGate(false);
+  };
+
+  const handleSaveProfile = (nextHandle: string, nextEmail: string) => {
+    setUsername(nextHandle);
+    setEmail(nextEmail);
+    setIsSignedIn(true);
+    writeStorageJson(STORAGE_KEYS.profile, {
+      handle: nextHandle,
+      email: nextEmail,
+      isSignedIn: true,
+      wallpaper,
+    });
+  };
+
+  const handleSelectWallpaper = (nextWallpaper: string) => {
+    setWallpaper(nextWallpaper);
+    writeStorageJson(STORAGE_KEYS.profile, {
+      handle: username,
+      email,
+      isSignedIn,
+      wallpaper: nextWallpaper,
+    });
+  };
+
+  const handleResetProfile = () => {
+    setUsername(DEFAULT_USERNAME);
+    setEmail("");
+    setIsSignedIn(false);
+    setWallpaper(DEFAULT_WALLPAPER_ID);
+    try {
+      localStorage.removeItem(STORAGE_KEYS.profile);
+    } catch {
+      // Ignore storage errors
     }
   };
 
-  const handleShare = async () => {
-    if (exportedClip) {
-      const shared = await shareClipWithWebShare(exportedClip, username);
-      if (shared) return;
-    }
-    navigator.clipboard?.writeText(`${window.location.origin}/?u=${username}`);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleUpdatePlatform = (id: string, next: ConnectedPlatformState) => {
+    setConnectedPlatforms((prev) => {
+      const updated = { ...prev, [id]: next };
+      writeStorageJson(STORAGE_KEYS.connected, updated);
+      return updated;
+    });
   };
+
+  const handleSelectFrameAndOpenStudio = (frameId: string) => {
+    if (FRAMES.some((f) => f.id === frameId)) {
+      setSelectedFrameId(frameId);
+    }
+    setActiveTab("studio");
+  };
+
+  const currentWallpaper =
+    WALLPAPERS.find((w) => w.id === wallpaper) ?? WALLPAPERS[0];
+
+  const handleCycleWallpaper = () => {
+    const idx = WALLPAPERS.findIndex((w) => w.id === currentWallpaper.id);
+    const next = WALLPAPERS[(idx + 1) % WALLPAPERS.length];
+    handleSelectWallpaper(next.id);
+  };
+
+  const navItems: { id: TabId; label: string; icon: typeof Home }[] = [
+    { id: "studio", label: "Studio", icon: Home },
+    { id: "explore", label: "Explore", icon: Compass },
+    { id: "connect", label: "Connect", icon: Link2 },
+    { id: "profile", label: "Profile", icon: User },
+  ];
 
   return (
-    <div className="space-y-4 pb-24">
-      <div className="ios-glass rounded-[32px] p-6 text-center relative overflow-hidden">
-        <div className="flex justify-between items-center mb-4">
-          <span className="text-[11px] font-bold uppercase tracking-widest text-cyan-300 flex items-center gap-1">
-            <Box className="w-3.5 h-3.5" /> Pop 3D Engine
-          </span>
-          <span className="ios-glass-btn px-2.5 py-0.5 rounded-full text-[10px] font-bold text-white/80">
-            3.5s Loop
-          </span>
-        </div>
+    <div className="relative min-h-screen overflow-x-hidden">
+      {showPrivacyGate && <PrivacyGate onAccept={handleAcceptPrivacy} />}
 
-        <div className="relative w-44 h-44 mx-auto my-2 flex items-center justify-center">
-          {selectedFrame.video ? (
+      {/* Live Wallpaper Layer */}
+      <div className="fixed inset-0 -z-10 pointer-events-none overflow-hidden bg-[#03040a]">
+        {currentWallpaper.imageSrc ? (
+          <>
+            <img
+              key={currentWallpaper.imageSrc}
+              src={currentWallpaper.imageSrc}
+              alt={currentWallpaper.label}
+              className="bg-kenburns w-full h-full object-cover opacity-90"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/30 to-black/70" />
+          </>
+        ) : currentWallpaper.videoSrc ? (
+          <>
             <video
-              key={selectedFrame.video}
-              src={selectedFrame.video}
+              key={currentWallpaper.videoSrc}
+              src={currentWallpaper.videoSrc}
               autoPlay
               loop
               muted
               playsInline
-              style={RING_MASK_STYLE}
-              className={`z-0 absolute inset-0 w-full h-full rounded-full object-cover border-[5px] ${selectedFrame.ring}`}
+              className="w-full h-full object-cover opacity-80 scale-105"
             />
-          ) : (
-            <div
-              style={RING_MASK_STYLE}
-              className={`z-0 absolute inset-0 rounded-full border-[5px] ${selectedFrame.ring} animate-spin-slow`}
-            />
-          )}
+            <div className="absolute inset-0 bg-black/45" />
+          </>
+        ) : (
+          <>
+            <div className="aurora-blob-1 absolute -top-20 -left-20 w-80 h-80 rounded-full bg-cyan-500/30 blur-[90px]" />
+            <div className="aurora-blob-2 absolute top-1/3 -right-20 w-96 h-96 rounded-full bg-purple-600/30 blur-[100px]" />
+            <div className="aurora-blob-3 absolute -bottom-24 left-1/4 w-80 h-80 rounded-full bg-emerald-500/20 blur-[90px]" />
+          </>
+        )}
+      </div>
 
-          <div className="w-36 h-36 rounded-full overflow-hidden bg-black/90 border border-white/20 relative z-10 flex items-center justify-center">
-            {isVideo && videoUrl ? (
-              <video src={videoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
-            ) : hasMedia ? (
-              <canvas ref={glCanvasRef} width={360} height={360} className="w-full h-full object-cover" />
-            ) : (
-              <span className="text-[11px] font-semibold text-white/60 px-3">
-                Upload a photo or video to preview
-              </span>
-            )}
-
-            {isProcessing3D && (
-              <div className="absolute inset-0 z-30 bg-black/80 backdrop-blur-md flex flex-col items-center justify-center p-3 text-center">
-                <div className="w-8 h-8 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin mb-2" />
-                <Sparkles className="w-3.5 h-3.5 text-cyan-300 mb-0.5" />
-                <span className="text-[10px] font-bold text-white leading-tight">{loadingText}</span>
+      <main className="max-w-md mx-auto min-h-screen px-4 pt-4 pb-28">
+        {/* Top Bar */}
+        <header className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-cyan-400 to-purple-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+              <Zap className="w-4 h-4 text-white" />
+            </div>
+            <div>
+              <div className="text-sm font-extrabold tracking-tight text-white leading-none">
+                VeloFrame
               </div>
-            )}
+              <div className="text-[10px] text-cyan-200/75 mt-0.5">
+                @{username}
+              </div>
+            </div>
           </div>
 
-          <div
-            style={{ borderColor: selectedFrame.color }}
-            className="absolute -bottom-2 z-20 px-3 py-0.5 rounded-full bg-black/85 border text-[10px] font-extrabold tracking-widest text-white shadow-lg"
+          <button
+            type="button"
+            onClick={handleCycleWallpaper}
+            title="Tap to switch background theme"
+            className="ios-glass-btn px-3 py-1.5 rounded-full text-[10px] font-bold text-white/90 flex items-center gap-1.5"
           >
-            ● {selectedFrame.badge}
-          </div>
+            <ImageIcon className="w-3 h-3 text-amber-300" />
+            <span>{currentWallpaper.label}</span>
+          </button>
+        </header>
+
+        {/* Keep StudioTab mounted across tab switches so uploaded media and WebGL state persist */}
+        <div className={activeTab === "studio" ? "block" : "hidden"}>
+          <StudioTab
+            username={username}
+            selectedFrameId={selectedFrameId}
+            onSelectFrameId={setSelectedFrameId}
+            connectedPlatforms={connectedPlatforms}
+            exportedClip={exportedClip}
+            onExportedClip={handleSetExportedClip}
+            onOpenConnectTab={() => setActiveTab("connect")}
+            isSharedPreview={isSharedPreview}
+          />
         </div>
 
-        <div className="mt-4 font-bold text-base tracking-wide text-white">@{username}</div>
-
-        {!isVideo && (
-          <div className="grid grid-cols-4 gap-1.5 mt-4">
-            {[
-              { id: "pop3d", label: "Pop 3D" },
-              { id: "orbit", label: "3D Orbit" },
-              { id: "swing", label: "3D Swing" },
-              { id: "off", label: "Flat" },
-            ].map((m) => (
-              <button
-                key={m.id}
-                onClick={() => setEffect3D(m.id as Effect3D)}
-                className={`ios-glass-btn py-2 rounded-xl text-[11px] font-bold ${
-                  effect3D === m.id ? "ring-1 ring-cyan-400 text-cyan-200 bg-white/15" : "text-white/70"
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
+        {activeTab === "explore" && (
+          <ExploreTab onSelectFrameAndOpenStudio={handleSelectFrameAndOpenStudio} />
         )}
 
-        <input ref={fileRef} type="file" accept="image/*,video/*" onChange={handleUpload} className="hidden" />
-        <button
-          onClick={() => fileRef.current?.click()}
-          disabled={isProcessing3D}
-          className="ios-glass-btn w-full mt-3 py-3.5 rounded-2xl text-sm font-bold text-cyan-200 flex items-center justify-center gap-2"
-        >
-          <Upload className="w-4 h-4" />
-          {isProcessing3D ? "Generating Pop 3D..." : "Upload Photo (Pop 3D) or Video"}
-        </button>
+        {activeTab === "connect" && (
+          <ConnectTab
+            username={username}
+            connectedPlatforms={connectedPlatforms}
+            onUpdatePlatform={handleUpdatePlatform}
+            exportedClip={exportedClip}
+            onGoToStudio={() => setActiveTab("studio")}
+          />
+        )}
 
-        <div className="grid grid-cols-2 gap-2.5 mt-3">
-          <button
-            onClick={handleExport3SecLoop}
-            disabled={isExporting || isProcessing3D || !hasMedia || isVideo}
-            className="ios-glass-btn py-3 px-2 rounded-2xl text-[11px] font-extrabold text-white flex items-center justify-center gap-1.5 whitespace-nowrap bg-gradient-to-r from-cyan-500/30 to-purple-500/30 disabled:opacity-50"
-          >
-            {isExporting ? (
-              <>
-                <RefreshCw className="w-4 h-4 animate-spin shrink-0" /> {progress}%
-              </>
-            ) : (
-              <>
-                <Download className="w-4 h-4 shrink-0" /> Export Pop 3D Video
-              </>
-            )}
-          </button>
-          <button
-            onClick={handleShare}
-            className="ios-glass-btn py-3 px-2 rounded-2xl text-[11px] font-extrabold text-white flex items-center justify-center gap-1.5 whitespace-nowrap"
-          >
-            {copied ? <Check className="w-4 h-4 text-emerald-400 shrink-0" /> : <Share2 className="w-4 h-4 shrink-0" />}
-            {copied ? "Link Copied" : "Bio Card Link"}
-          </button>
-        </div>
-      </div>
+        {activeTab === "profile" && (
+          <ProfileTab
+            username={username}
+            email={email}
+            isSignedIn={isSignedIn}
+            wallpaper={wallpaper}
+            onSaveProfile={handleSaveProfile}
+            onSelectWallpaper={handleSelectWallpaper}
+            onResetProfile={handleResetProfile}
+          />
+        )}
+      </main>
 
-      <div className="ios-glass rounded-[28px] p-5">
-        <div className="flex items-center gap-2 mb-3">
-          <Crown className="w-4 h-4 text-amber-400" />
-          <h2 className="text-sm font-bold text-white">Select Animated Frame</h2>
+      <nav className="fixed bottom-4 left-0 right-0 z-40 px-4 pointer-events-none">
+        <div className="ios-glass max-w-md mx-auto rounded-full p-1.5 grid grid-cols-4 gap-1 pointer-events-auto">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex flex-col items-center justify-center py-2 rounded-full transition ${
+                  isActive
+                    ? "bg-white/20 text-cyan-200 shadow-inner"
+                    : "text-white/65 hover:text-white"
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span className="text-[10px] font-bold mt-0.5">{item.label}</span>
+              </button>
+            );
+          })}
         </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          {FRAMES.map((f) => (
-            <button
-              key={f.id}
-              onClick={() => onSelectFrameId(f.id)}
-              className={`ios-glass-btn p-3 rounded-2xl text-left flex items-center gap-3 ${
-                selectedFrame.id === f.id ? "ring-2 ring-cyan-400 bg-white/15" : ""
-              }`}
-            >
-              {f.video ? (
-                <video
-                  src={f.video}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  style={RING_MASK_STYLE}
-                  className={`w-7 h-7 rounded-full object-cover border-2 shrink-0 ${f.ring}`}
-                />
-              ) : (
-                <span className={`w-7 h-7 rounded-full border-2 shrink-0 ${f.ring}`} />
-              )}
-              <div>
-                <div className="text-xs font-bold text-white">{f.name}</div>
-                <div className="text-[10px] text-white/60">{f.badge} Tier</div>
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
+      </nav>
     </div>
   );
 }
