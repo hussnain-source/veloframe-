@@ -148,7 +148,19 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen relative text-white overflow-x-hidden" data-wallpaper={wallpaper}>
-      {activeWallpaperObj.src ? (
+      {(() => {
+  const wallpaperUrl = WALLPAPER_IMAGES[wallpaper] ?? WALLPAPER_IMAGES[activeWallpaperObj?.id ?? ""];
+  return wallpaperUrl ? (
+    <div
+      className="fixed inset-0 -z-10 bg-cover bg-center transition-all duration-300"
+      style={{ backgroundImage: `url("${wallpaperUrl}")` }}
+    >
+      <div className="absolute inset-0 bg-black/45" />
+    </div>
+  ) : (
+    <div className="fixed inset-0 -z-10 bg-gradient-to-b from-slate-950 via-zinc-950 to-black" />
+  );
+})()}
         <div
           className="fixed inset-0 -z-10 bg-cover bg-center transition-all duration-300"
           style={{ backgroundImage: `url("${activeWallpaperObj.src}")` }}
