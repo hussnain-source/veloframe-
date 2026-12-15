@@ -177,7 +177,7 @@ export default function PetsModal({
       </div>
     );
   }
-
+<div>
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md overflow-y-auto p-4 text-white">
       <div className="max-w-md mx-auto space-y-4 pb-12">
