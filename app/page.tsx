@@ -152,7 +152,10 @@ export default function HomePage() {
     WALLPAPERS.find((w) => w.id === wallpaper) ?? WALLPAPERS[0];
   const wallpaperUrl =
     WALLPAPER_IMAGES[wallpaper] ?? WALLPAPER_IMAGES[activeWallpaperObj?.id ?? ""];
-
+const WALLPAPER_IMAGES: Record<string, string> = {
+  "adapt-eclipse": "/wallpapers/golden-eclipse.jpg",
+  "black-hole": "/wallpapers/event-horizon.jpg",
+};
   return (
     <div className="min-h-screen relative text-white overflow-x-hidden" data-wallpaper={wallpaper}>
       {wallpaperUrl ? (
