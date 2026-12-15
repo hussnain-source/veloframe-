@@ -181,7 +181,6 @@ export default function HomePage() {
 
         {activeTab === "explore" && (
           <ExploreTab
-            selectedFrameId={selectedFrameId}
             onSelectFrameAndOpenStudio={(frameId: string) => {
               setSelectedFrameId(frameId);
               setActiveTab("studio");
