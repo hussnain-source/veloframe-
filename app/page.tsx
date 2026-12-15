@@ -36,6 +36,11 @@ interface SavedProfileData {
   wallpaper?: string;
 }
 
+const WALLPAPER_IMAGES: Record<string, string> = {
+  "adapt-eclipse": "/wallpapers/golden-eclipse.jpg",
+  "black-hole": "/wallpapers/event-horizon.jpg",
+};
+
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabId>("studio");
   const [username, setUsername] = useState<string>(DEFAULT_USERNAME);
@@ -145,25 +150,15 @@ export default function HomePage() {
 
   const activeWallpaperObj =
     WALLPAPERS.find((w) => w.id === wallpaper) ?? WALLPAPERS[0];
+  const wallpaperUrl =
+    WALLPAPER_IMAGES[wallpaper] ?? WALLPAPER_IMAGES[activeWallpaperObj?.id ?? ""];
 
   return (
     <div className="min-h-screen relative text-white overflow-x-hidden" data-wallpaper={wallpaper}>
-      {(() => {
-  const wallpaperUrl = WALLPAPER_IMAGES[wallpaper] ?? WALLPAPER_IMAGES[activeWallpaperObj?.id ?? ""];
-  return wallpaperUrl ? (
-    <div
-      className="fixed inset-0 -z-10 bg-cover bg-center transition-all duration-300"
-      style={{ backgroundImage: `url("${wallpaperUrl}")` }}
-    >
-      <div className="absolute inset-0 bg-black/45" />
-    </div>
-  ) : (
-    <div className="fixed inset-0 -z-10 bg-gradient-to-b from-slate-950 via-zinc-950 to-black" />
-  );
-})()}
+      {wallpaperUrl ? (
         <div
           className="fixed inset-0 -z-10 bg-cover bg-center transition-all duration-300"
-          style={{ backgroundImage: `url("${activeWallpaperObj.src}")` }}
+          style={{ backgroundImage: `url("${wallpaperUrl}")` }}
         >
           <div className="absolute inset-0 bg-black/45" />
         </div>
