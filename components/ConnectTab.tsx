@@ -22,28 +22,14 @@ function getPlatformLaunchUrl(platformId: string, rawHandle: string): string {
   const cleanHandle = rawHandle.trim().replace(/^@+/, "");
 
   switch (platformId) {
+    case "tumblr":
+      return `https://www.tumblr.com/${encodeURIComponent(cleanHandle)}`;
     case "instagram":
-      return cleanHandle
-        ? `https://www.instagram.com/${encodeURIComponent(cleanHandle)}/`
-        : "https://www.instagram.com/";
-    case "snapchat":
-      return cleanHandle
-        ? `https://www.snapchat.com/add/${encodeURIComponent(cleanHandle)}`
-        : "https://accounts.snapchat.com/";
-    case "whatsapp": {
-      const digits = cleanHandle.replace(/[^\d]/g, "");
-      return digits ? `https://wa.me/${digits}` : "https://web.whatsapp.com/";
-    }
+      return `https://www.instagram.com/${encodeURIComponent(cleanHandle)}/`;
     case "facebook":
-      return cleanHandle
-        ? `https://www.facebook.com/${encodeURIComponent(cleanHandle)}`
-        : "https://www.facebook.com/";
+      return `https://www.facebook.com/${encodeURIComponent(cleanHandle)}`;
     case "discord":
       return "https://discord.com/app";
-    case "tumblr":
-      return cleanHandle
-        ? `https://www.tumblr.com/${encodeURIComponent(cleanHandle)}`
-        : "https://www.tumblr.com/login";
     default:
       return "https://www.google.com";
   }
@@ -57,6 +43,7 @@ export default function ConnectTab({
   onGoToStudio,
 }: ConnectTabProps) {
   const [shareNote, setShareNote] = useState<string | null>(null);
+  const [usernameWarningId, setUsernameWarningId] = useState<string | null>(null);
 
   const activeCount = PLATFORMS.filter((p) => connectedPlatforms[p.id]?.enabled).length;
 
@@ -64,24 +51,45 @@ export default function ConnectTab({
     const current = connectedPlatforms[id] ?? { enabled: false, handle: "" };
     const nextEnabled = !current.enabled;
 
-    onUpdatePlatform(id, { ...current, enabled: nextEnabled });
+    if (nextEnabled) {
+      const enteredHandle = current.handle.trim().replace(/^@+/, "");
+      if (!enteredHandle) {
+        setUsernameWarningId(id);
+        return;
+      }
 
-    if (nextEnabled && typeof window !== "undefined") {
-      const targetUrl = getPlatformLaunchUrl(id, current.handle || username);
-      window.open(targetUrl, "_blank", "noopener,noreferrer");
+      setUsernameWarningId(null);
+      onUpdatePlatform(id, { ...current, enabled: true });
+
+      if (typeof window !== "undefined") {
+        const targetUrl = getPlatformLaunchUrl(id, enteredHandle);
+        window.open(targetUrl, "_blank", "noopener,noreferrer");
+      }
+      return;
     }
+
+    setUsernameWarningId(null);
+    onUpdatePlatform(id, { ...current, enabled: false });
   };
 
   const handleOpenPlatform = (id: string) => {
     const current = connectedPlatforms[id] ?? { enabled: false, handle: "" };
+    const enteredHandle = current.handle.trim().replace(/^@+/, "");
+    if (!enteredHandle) {
+      setUsernameWarningId(id);
+      return;
+    }
     if (typeof window !== "undefined") {
-      const targetUrl = getPlatformLaunchUrl(id, current.handle || username);
+      const targetUrl = getPlatformLaunchUrl(id, enteredHandle);
       window.open(targetUrl, "_blank", "noopener,noreferrer");
     }
   };
 
   const handleHandleChange = (id: string, handle: string) => {
     const current = connectedPlatforms[id] ?? { enabled: false, handle: "" };
+    if (usernameWarningId === id && handle.trim()) {
+      setUsernameWarningId(null);
+    }
     onUpdatePlatform(id, { ...current, handle });
   };
 
@@ -110,7 +118,7 @@ export default function ConnectTab({
           </span>
         </div>
         <p className="text-xs text-white/65 mb-4">
-          Tap Connect to open the platform directly and link your @{username} profile.
+          Enter your username and tap Connect to open the platform directly.
         </p>
 
         <div className="space-y-2.5">
@@ -170,9 +178,14 @@ export default function ConnectTab({
                     type="text"
                     value={state.handle}
                     onChange={(e) => handleHandleChange(platform.id, e.target.value)}
-                    placeholder={`@${username} handle or username`}
+                    placeholder={`Enter ${platform.name} username`}
                     className="w-full rounded-xl bg-black/40 border border-white/10 px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-cyan-400/50"
                   />
+                  {usernameWarningId === platform.id && (
+                    <p className="mt-1.5 text-[11px] font-medium text-amber-300">
+                      Please add the username first.
+                    </p>
+                  )}
                 </div>
               </div>
             );
@@ -222,4 +235,4 @@ export default function ConnectTab({
       </div>
     </div>
   );
-        }
+}
