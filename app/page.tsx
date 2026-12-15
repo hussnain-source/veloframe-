@@ -197,15 +197,6 @@ export default function HomePage() {
             onGoToStudio={() => setActiveTab("studio")}
           />
         )}
-
-        {activeTab === "profile" && (
-          <div className="space-y-4">
-            <ProfileTab
-              username={username}
-              onUsernameChange={(nextName) => {
-                const cleaned = sanitizeUsername(nextName);
-                setUsername(cleaned);
-                persistProfile(cleaned, email, isSignedIn, wallpaper);
               }}
               email={email}
               isSignedIn={isSignedIn}
