@@ -203,7 +203,6 @@ export default function PetsModal({
           </button>
         </div>
 
-        {/* Show a floating pet toggle */}
         <div className="rounded-2xl bg-white/5 border border-white/10 p-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-white/10 flex items-center justify-center text-2xl">
@@ -224,7 +223,6 @@ export default function PetsModal({
           />
         </div>
 
-        {/* Choose your pet */}
         <div className="space-y-2.5">
           <div>
             <h3 className="text-sm font-extrabold">Choose your pet</h3>
@@ -289,7 +287,6 @@ export default function PetsModal({
           </div>
         </div>
 
-        {/* Picture pets */}
         <div className="space-y-2">
           <h3 className="text-sm font-extrabold">Picture pets</h3>
           <div className="grid grid-cols-2 gap-2.5">
@@ -315,7 +312,12 @@ export default function PetsModal({
           </div>
         </div>
 
-        {/* Size & look */}
+        {customNotice && (
+          <div className="rounded-xl bg-cyan-500/15 border border-cyan-400/30 px-3 py-2 text-xs text-cyan-200">
+            {customNotice}
+          </div>
+        )}
+
         <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-4">
           <h3 className="text-sm font-extrabold">Size &amp; look</h3>
 
@@ -352,7 +354,6 @@ export default function PetsModal({
           </div>
         </div>
 
-        {/* Behaviour */}
         <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-4">
           <h3 className="text-sm font-extrabold">Behaviour</h3>
 
@@ -466,7 +467,6 @@ export default function PetsModal({
           </div>
         </div>
 
-        {/* Battery & Smoothness */}
         <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-4">
           <h3 className="text-sm font-extrabold">Battery &amp; smoothness</h3>
 
