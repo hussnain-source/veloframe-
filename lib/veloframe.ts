@@ -172,31 +172,6 @@ export const PLATFORMS: PlatformConfig[] = [
     },
   },
   {
-    id: "snapchat",
-    name: "Snapchat",
-    subtitle: "Spotlight & profile loop",
-    accent: "text-amber-300",
-    placeholder: "snap username",
-    buildUrl: (h) => {
-      const clean = h.trim().replace(/^@+/, "");
-      return clean ? `https://snapchat.com/add/${encodeURIComponent(clean)}` : null;
-    },
-  },
-  {
-    id: "whatsapp",
-    name: "WhatsApp",
-    subtitle: "Status video & channel",
-    accent: "text-emerald-300",
-    placeholder: "+1234567890 or wa.me link",
-    buildUrl: (h) => {
-      const clean = h.trim();
-      if (!clean) return null;
-      if (clean.startsWith("http://") || clean.startsWith("https://")) return clean;
-      const digits = clean.replace(/[^\d]/g, "");
-      return digits ? `https://wa.me/${digits}` : null;
-    },
-  },
-  {
     id: "facebook",
     name: "Facebook",
     subtitle: "Profile reel & bio card",
