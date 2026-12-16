@@ -188,15 +188,9 @@ export default function HomePage() {
           <div className="space-y-4">
             <ProfileTab
               username={username}
-              onUsernameChange={(nextName) => {
-                const cleaned = sanitizeUsername(nextName);
-                setUsername(cleaned);
-                persistProfile(cleaned, email, isSignedIn, wallpaper);
-              }}
               email={email}
               isSignedIn={isSignedIn}
               wallpaper={wallpaper}
-              onWallpaperChange={handleSelectWallpaper}
               onSaveProfile={handleSaveProfile}
               onSelectWallpaper={handleSelectWallpaper}
               onResetProfile={handleResetProfile}
@@ -250,3 +244,4 @@ export default function HomePage() {
     </div>
   );
 }
+
