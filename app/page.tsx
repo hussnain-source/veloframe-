@@ -36,11 +36,6 @@ interface SavedProfileData {
   wallpaper?: string;
 }
 
-const WALLPAPER_IMAGES: Record<string, string> = {
-  "adapt-eclipse": "/wallpapers/golden-eclipse.jpg",
-  "black-hole": "/wallpapers/event-horizon.jpg",
-};
-
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabId>("studio");
   const [username, setUsername] = useState<string>(DEFAULT_USERNAME);
@@ -50,7 +45,6 @@ export default function HomePage() {
   const [selectedFrameId, setSelectedFrameId] = useState<string>(FRAMES[0].id);
   const [connectedPlatforms, setConnectedPlatforms] = useState<ConnectedPlatformsMap>({});
   const [exportedClip, setExportedClip] = useState<ExportedClip | null>(null);
-
   const [petSettings, setPetSettings] = useState<PetSettingsState>(() => loadPetSettings());
   const [petsModalOpen, setPetsModalOpen] = useState<boolean>(false);
 
@@ -86,7 +80,6 @@ export default function HomePage() {
 
     const savedConnected = readStorageJson<unknown>(STORAGE_KEYS.connected);
     setConnectedPlatforms(normalizeConnectedPlatforms(savedConnected));
-
     setPetSettings(loadPetSettings());
   }, []);
 
@@ -148,26 +141,16 @@ export default function HomePage() {
     savePetSettings(next);
   };
 
-  const activeWallpaperObj =
-    WALLPAPERS.find((w) => w.id === wallpaper) ?? WALLPAPERS[0];
-  const wallpaperUrl =
-    WALLPAPER_IMAGES[wallpaper] ?? WALLPAPER_IMAGES[activeWallpaperObj?.id ?? ""];
-const WALLPAPER_IMAGES: Record<string, string> = {
-  "adapt-eclipse": "/wallpapers/golden-eclipse.jpg",
-  "black-hole": "/wallpapers/event-horizon.jpg",
-};
+  const bgClass =
+    wallpaper === "black-hole"
+      ? "fixed inset-0 -z-10 bg-gradient-to-b from-indigo-950 via-slate-950 to-black"
+      : wallpaper === "adapt-eclipse"
+      ? "fixed inset-0 -z-10 bg-gradient-to-b from-amber-950/70 via-slate-950 to-black"
+      : "fixed inset-0 -z-10 bg-gradient-to-b from-slate-950 via-zinc-950 to-black";
+
   return (
     <div className="min-h-screen relative text-white overflow-x-hidden" data-wallpaper={wallpaper}>
-      {wallpaperUrl ? (
-        <div
-          className="fixed inset-0 -z-10 bg-cover bg-center transition-all duration-300"
-          style={{ backgroundImage: `url("${wallpaperUrl}")` }}
-        >
-          <div className="absolute inset-0 bg-black/45" />
-        </div>
-      ) : (
-        <div className="fixed inset-0 -z-10 bg-gradient-to-b from-slate-950 via-zinc-950 to-black" />
-      )}
+      <div className={bgClass} />
 
       <main className="max-w-md mx-auto min-h-screen px-4 pt-4 pb-24">
         {activeTab === "studio" && (
@@ -200,6 +183,15 @@ const WALLPAPER_IMAGES: Record<string, string> = {
             onGoToStudio={() => setActiveTab("studio")}
           />
         )}
+
+        {activeTab === "profile" && (
+          <div className="space-y-4">
+            <ProfileTab
+              username={username}
+              onUsernameChange={(nextName) => {
+                const cleaned = sanitizeUsername(nextName);
+                setUsername(cleaned);
+                persistProfile(cleaned, email, isSignedIn, wallpaper);
               }}
               email={email}
               isSignedIn={isSignedIn}
