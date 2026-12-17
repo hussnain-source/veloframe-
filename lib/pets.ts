@@ -6,6 +6,8 @@ export type FloatingFps = 15 | 20 | 30 | 60;
 export type MovingFps = 30 | 60 | "screen";
 export type AgentWorkMode = "full" | "calm" | "still";
 
+export type PetMotion = "float" | "bounce" | "wiggle" | "spin" | "pulse" | "drift";
+
 export interface PetDefinition {
   id: string;
   name: string;
@@ -16,6 +18,7 @@ export interface PetDefinition {
   isStorePet?: boolean;
   phrases: string[];
   signatureMoveLabel: string;
+  motion?: PetMotion;
 }
 
 export interface PetSettingsState {
@@ -42,147 +45,37 @@ export interface PetSettingsState {
 export const PET_STORAGE_KEY = "veloframe_pets_state_v1";
 
 export const BUILTIN_PETS: PetDefinition[] = [
-  {
-    id: "gemmy",
-    name: "Gemmy",
-    subtitle: "Gem buddy",
-    emoji: "🟣",
-    accent: "#a855f7",
-    phrases: ["Sparkle time!", "I'm Gemmy!", "Shiny vibes ✨"],
-    signatureMoveLabel: "Crystal Spin",
-  },
-  {
-    id: "kitsu",
-    name: "Kitsu",
-    subtitle: "Nine-tailed fox",
-    emoji: "🦊",
-    accent: "#fb923c",
-    phrases: ["Nine tails ready!", "Kitsu on patrol!", "Foxfire glow 🔥"],
-    signatureMoveLabel: "Tail Flare",
-  },
-  {
-    id: "frost",
-    name: "Frost",
-    subtitle: "Polar bear cub",
-    emoji: "🐻‍❄️",
-    accent: "#93c5fd",
-    phrases: ["Brrr-illiant!", "Frost here!", "Chill mode on ❄️"],
-    signatureMoveLabel: "Snow Hop",
-  },
-  {
-    id: "beep",
-    name: "Beep",
-    subtitle: "Little robot",
-    emoji: "🤖",
-    accent: "#38bdf8",
-    phrases: ["Beep boop!", "Systems nominal!", "Scanning frame..."],
-    signatureMoveLabel: "Radar Pulse",
-  },
-  {
-    id: "mochi",
-    name: "Mochi",
-    subtitle: "Round cat",
-    emoji: "🐱",
-    accent: "#f472b6",
-    phrases: ["Mew! Extra round!", "Nap or play?", "Purr-fect loop 🐾"],
-    signatureMoveLabel: "Pounce Bounce",
-  },
-  {
-    id: "cinder",
-    name: "Cinder",
-    subtitle: "Baby dragon",
-    emoji: "🐉",
-    accent: "#f97316",
-    phrases: ["Tiny ember!", "Roar? Maybe later.", "Warm & ready 🔥"],
-    signatureMoveLabel: "Ember Twist",
-  },
-  {
-    id: "mist",
-    name: "Mist",
-    subtitle: "Little ghost",
-    emoji: "👻",
-    accent: "#e2e8f0",
-    phrases: ["I'm Mist!", "Woah! 😮", "Careful with me!"],
-    signatureMoveLabel: "Float & Glow",
-  },
-  {
-    id: "lotl",
-    name: "Lotl",
-    subtitle: "Axolotl",
-    emoji: "🩷",
-    accent: "#fda4af",
-    phrases: ["Bloop! Happy Lotl!", "Gill wiggle!", "Good vibes only ✨"],
-    signatureMoveLabel: "Gill Wave",
-  },
+  { id: "gemmy", name: "Gemmy", subtitle: "Gem buddy", emoji: "🟣", accent: "#a855f7", phrases: ["Sparkle time!", "I'm Gemmy!", "Shiny vibes ✨"], signatureMoveLabel: "Crystal Spin", motion: "spin" },
+  { id: "kitsu", name: "Kitsu", subtitle: "Nine-tailed fox", emoji: "🦊", accent: "#fb923c", phrases: ["Nine tails ready!", "Kitsu on patrol!", "Foxfire glow 🔥"], signatureMoveLabel: "Tail Flare", motion: "wiggle" },
+  { id: "frost", name: "Frost", subtitle: "Polar bear cub", emoji: "🐻‍❄️", accent: "#93c5fd", phrases: ["Brrr-illiant!", "Frost here!", "Chill mode on ❄️"], signatureMoveLabel: "Snow Hop", motion: "bounce" },
+  { id: "beep", name: "Beep", subtitle: "Little robot", emoji: "🤖", accent: "#38bdf8", phrases: ["Beep boop!", "Systems nominal!", "Scanning frame..."], signatureMoveLabel: "Radar Pulse", motion: "pulse" },
+  { id: "mochi", name: "Mochi", subtitle: "Round cat", emoji: "🐱", accent: "#f472b6", phrases: ["Mew! Extra round!", "Nap or play?", "Purr-fect loop 🐾"], signatureMoveLabel: "Pounce Bounce", motion: "bounce" },
+  { id: "cinder", name: "Cinder", subtitle: "Baby dragon", emoji: "🐉", accent: "#f97316", phrases: ["Tiny ember!", "Roar? Maybe later.", "Warm & ready 🔥"], signatureMoveLabel: "Ember Twist", motion: "spin" },
+  { id: "mist", name: "Mist", subtitle: "Little ghost", emoji: "👻", accent: "#e2e8f0", phrases: ["I'm Mist!", "Woah! 😮", "Careful with me!"], signatureMoveLabel: "Float & Glow", motion: "float" },
+  { id: "lotl", name: "Lotl", subtitle: "Axolotl", emoji: "🩷", accent: "#fda4af", phrases: ["Bloop! Happy Lotl!", "Gill wiggle!", "Good vibes only ✨"], signatureMoveLabel: "Gill Wave", motion: "wiggle" },
+  { id: "lumi", name: "Lumi", subtitle: "Star sprite", emoji: "🌟", accent: "#fde047", phrases: ["Glow mode!", "Little light, big vibe.", "Twinkle time!"], signatureMoveLabel: "Star Burst", motion: "spin" },
+  { id: "nova", name: "Nova", subtitle: "Space pup", emoji: "🐶", accent: "#818cf8", phrases: ["To the stars!", "Nova reporting in!", "Orbiting your frame."], signatureMoveLabel: "Orbit Zoom", motion: "drift" },
+  { id: "pico", name: "Pico", subtitle: "Tiny bird", emoji: "🐦", accent: "#34d399", phrases: ["Chirp chirp!", "Pico's here!", "Sky's the limit!"], signatureMoveLabel: "Wing Flutter", motion: "bounce" },
+  { id: "boba", name: "Boba", subtitle: "Bubble buddy", emoji: "🧋", accent: "#c4b5fd", phrases: ["Sip sip!", "Boba bounce!", "Sweet & chill."], signatureMoveLabel: "Bubble Pop", motion: "pulse" },
+  { id: "mango", name: "Mango", subtitle: "Sunny cat", emoji: "🐈", accent: "#fbbf24", phrases: ["Stay sunny!", "Mango mood.", "Sweet like mango!"], signatureMoveLabel: "Sunny Pounce", motion: "bounce" },
+  { id: "bun", name: "Bun", subtitle: "Cloud bunny", emoji: "🐰", accent: "#f9a8d4", phrases: ["Hop hop!", "Soft & fluffy!", "Bun on the run!"], signatureMoveLabel: "Cloud Hop", motion: "bounce" },
+  { id: "byte", name: "Byte", subtitle: "Pixel pup", emoji: "🦾", accent: "#22d3ee", phrases: ["Byte-sized fun!", "Loading cuteness...", "Woof.exe"], signatureMoveLabel: "Glitch Dash", motion: "pulse" },
+  { id: "coco", name: "Coco", subtitle: "Coconut crab", emoji: "🦀", accent: "#fb7185", phrases: ["Side step!", "Coco's got claws!", "Beach mode."], signatureMoveLabel: "Crab Shuffle", motion: "wiggle" },
 ];
 
 export const STORE_PETS: PetDefinition[] = [
-  {
-    id: "capy",
-    name: "Capy",
-    subtitle: "AntiGem · 1.6 MB",
-    emoji: "🦫",
-    accent: "#d97706",
-    sizeMb: "1.6 MB",
-    isStorePet: true,
-    phrases: ["Totally unbothered.", "Capy chill activated.", "Pull up."],
-    signatureMoveLabel: "Zen Float",
-  },
-  {
-    id: "hoot",
-    name: "Hoot",
-    subtitle: "AntiGem · 1.9 MB",
-    emoji: "🦉",
-    accent: "#eab308",
-    sizeMb: "1.9 MB",
-    isStorePet: true,
-    phrases: ["Hoot hoot!", "Wide awake!", "Watching the frames."],
-    signatureMoveLabel: "Owl Tilt",
-  },
-  {
-    id: "inky",
-    name: "Inky",
-    subtitle: "AntiGem · 2.2 MB",
-    emoji: "🐙",
-    accent: "#c084fc",
-    sizeMb: "2.2 MB",
-    isStorePet: true,
-    phrases: ["Ink splash!", "Eight arms, zero stress.", "Wiggle mode!"],
-    signatureMoveLabel: "Tentacle Swirl",
-  },
-  {
-    id: "nibble",
-    name: "Nibble",
-    subtitle: "AntiGem · 1.7 MB",
-    emoji: "🐹",
-    accent: "#fbbf24",
-    sizeMb: "1.7 MB",
-    isStorePet: true,
-    phrases: ["Nibble nibble!", "Cheeks full!", "Quick dash!"],
-    signatureMoveLabel: "Cheek Hop",
-  },
-  {
-    id: "pip",
-    name: "Pip",
-    subtitle: "AntiGem · 1.4 MB",
-    emoji: "🐧",
-    accent: "#60a5fa",
-    sizeMb: "1.4 MB",
-    isStorePet: true,
-    phrases: ["Pip! Waddle time!", "Cool & crisp.", "Slide along!"],
-    signatureMoveLabel: "Waddle Spin",
-  },
-  {
-    id: "sprout",
-    name: "Sprout",
-    subtitle: "AntiGem · 1.5 MB",
-    emoji: "🌱",
-    accent: "#4ade80",
-    sizeMb: "1.5 MB",
-    isStorePet: true,
-    phrases: ["Growing fast!", "Fresh leaf energy!", "Sunlit loop."],
-    signatureMoveLabel: "Leaf Sway",
-  },
+  { id: "capy", name: "Capy", subtitle: "AntiGem · 1.6 MB", emoji: "🦫", accent: "#d97706", sizeMb: "1.6 MB", isStorePet: true, phrases: ["Totally unbothered.", "Capy chill activated.", "Pull up."], signatureMoveLabel: "Zen Float", motion: "float" },
+  { id: "hoot", name: "Hoot", subtitle: "AntiGem · 1.9 MB", emoji: "🦉", accent: "#eab308", sizeMb: "1.9 MB", isStorePet: true, phrases: ["Hoot hoot!", "Wide awake!", "Watching the frames."], signatureMoveLabel: "Owl Tilt", motion: "wiggle" },
+  { id: "inky", name: "Inky", subtitle: "AntiGem · 2.2 MB", emoji: "🐙", accent: "#c084fc", sizeMb: "2.2 MB", isStorePet: true, phrases: ["Ink splash!", "Eight arms, zero stress.", "Wiggle mode!"], signatureMoveLabel: "Tentacle Swirl", motion: "drift" },
+  { id: "nibble", name: "Nibble", subtitle: "AntiGem · 1.7 MB", emoji: "🐹", accent: "#fbbf24", sizeMb: "1.7 MB", isStorePet: true, phrases: ["Nibble nibble!", "Cheeks full!", "Quick dash!"], signatureMoveLabel: "Cheek Hop", motion: "bounce" },
+  { id: "pip", name: "Pip", subtitle: "AntiGem · 1.4 MB", emoji: "🐧", accent: "#60a5fa", sizeMb: "1.4 MB", isStorePet: true, phrases: ["Pip! Waddle time!", "Cool & crisp.", "Slide along!"], signatureMoveLabel: "Waddle Spin", motion: "wiggle" },
+  { id: "sprout", name: "Sprout", subtitle: "AntiGem · 1.5 MB", emoji: "🌱", accent: "#4ade80", sizeMb: "1.5 MB", isStorePet: true, phrases: ["Growing fast!", "Fresh leaf energy!", "Sunlit loop."], signatureMoveLabel: "Leaf Sway", motion: "pulse" },
+  { id: "dino", name: "Dino", subtitle: "AntiGem · 1.8 MB", emoji: "🦖", accent: "#86efac", sizeMb: "1.8 MB", isStorePet: true, phrases: ["Rawr (tiny)!", "Dino stomp!", "Big mood, tiny arms."], signatureMoveLabel: "Tiny Stomp", motion: "bounce" },
+  { id: "koala", name: "Koala", subtitle: "AntiGem · 1.6 MB", emoji: "🐨", accent: "#a3a3a3", sizeMb: "1.6 MB", isStorePet: true, phrases: ["Hug time!", "Slow & cozy.", "Eucalyptus vibes."], signatureMoveLabel: "Cozy Hug", motion: "float" },
+  { id: "shiba", name: "Shiba", subtitle: "AntiGem · 1.9 MB", emoji: "🐕", accent: "#f59e0b", sizeMb: "1.9 MB", isStorePet: true, phrases: ["Much wow!", "Such frame!", "Shiba on duty."], signatureMoveLabel: "Wow Spin", motion: "spin" },
+  { id: "sloth", name: "Sloth", subtitle: "AntiGem · 1.7 MB", emoji: "🦥", accent: "#a3e635", sizeMb: "1.7 MB", isStorePet: true, phrases: ["No rush...", "Hang in there!", "Slow is smooth."], signatureMoveLabel: "Slow Swing", motion: "drift" },
+  { id: "unicorn", name: "Uni", subtitle: "AntiGem · 2.0 MB", emoji: "🦄", accent: "#e879f9", sizeMb: "2.0 MB", isStorePet: true, phrases: ["Magic mode!", "Sparkle trail!", "Believe in loops."], signatureMoveLabel: "Rainbow Dash", motion: "drift" },
+  { id: "panda", name: "Panda", subtitle: "AntiGem · 1.8 MB", emoji: "🐼", accent: "#d4d4d8", sizeMb: "1.8 MB", isStorePet: true, phrases: ["Bamboo break!", "Roll roll roll.", "Panda vibes."], signatureMoveLabel: "Bamboo Roll", motion: "bounce" },
 ];
 
 export const DEFAULT_PET_SETTINGS: PetSettingsState = {

@@ -153,6 +153,11 @@ export default function PetsModal({
               </span>
             </button>
 
+            <div className="flex items-center justify-between px-1">
+              <h3 className="text-sm font-extrabold">Choose your buddy</h3>
+              <span className="text-[11px] text-white/50">{availablePets.length} available</span>
+            </div>
+
             <div className="grid grid-cols-2 gap-2.5">
               {availablePets.map((pet) => {
                 const active = settings.activePetId === pet.id;
@@ -163,9 +168,15 @@ export default function PetsModal({
                       active ? "bg-white/15 border-cyan-400" : "bg-white/5 border-white/10"
                     }`}
                   >
-                    <div className="text-3xl">{pet.emoji}</div>
+                    <div
+                      className="w-14 h-14 rounded-2xl flex items-center justify-center text-3xl"
+                      style={{ backgroundColor: `${pet.accent}22`, boxShadow: active ? `0 0 0 2px ${pet.accent}66` : "none" }}
+                    >
+                      {pet.emoji}
+                    </div>
                     <div className="text-sm font-bold">{pet.name}</div>
                     <div className="text-[11px] text-white/55">{pet.subtitle}</div>
+                    <div className="text-[10px] text-white/40">{pet.signatureMoveLabel}</div>
                     <button
                       type="button"
                       onClick={() => setField("activePetId", pet.id)}

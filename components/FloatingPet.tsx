@@ -8,9 +8,29 @@ type FloatingPetProps = {
   onOpenSettings: () => void;
 };
 
+const motionStyle = (motion: string | undefined, active: boolean, sleeping: boolean): React.CSSProperties => {
+  if (sleeping) return { transform: "scale(1)" };
+  if (active) return { transform: "scale(1.25) rotate(-8deg)" };
+  switch (motion) {
+    case "bounce":
+      return { animation: "pet-bounce 1.8s ease-in-out infinite" };
+    case "wiggle":
+      return { animation: "pet-wiggle 2.2s ease-in-out infinite" };
+    case "spin":
+      return { animation: "pet-spin 5s linear infinite" };
+    case "pulse":
+      return { animation: "pet-pulse 2.4s ease-in-out infinite" };
+    case "drift":
+      return { animation: "pet-drift 3.2s ease-in-out infinite" };
+    case "float":
+    default:
+      return { animation: "pet-float 2.8s ease-in-out infinite" };
+  }
+};
+
 export default function FloatingPet({ settings, onOpenSettings }: FloatingPetProps) {
   const allPets = [...BUILTIN_PETS, ...STORE_PETS];
-  const pet = allPets.find((p) => p.id === settings.activePetId) ?? BUILTIN_PETS[6];
+  const pet = allPets.find((p) => p.id === settings.activePetId) ?? BUILTIN_PETS.find((p) => p.id === "mist") ?? BUILTIN_PETS[0];
 
   const [pos, setPos] = useState({ x: 260, y: 420 });
   const [bubbleText, setBubbleText] = useState<string | null>(null);
@@ -59,7 +79,7 @@ export default function FloatingPet({ settings, onOpenSettings }: FloatingPetPro
       setIsSleeping(true);
     }, ms);
     return () => window.clearTimeout(timer);
-  }, [settings.enabled, settings.fallsAsleepAfter, pos.x, pos.y, bubbleText]);
+  }, [settings.enabled, settings.fallsAsleepAfter, pos.x, pos.y, bubbleText, settings.activePetId]);
 
   useEffect(() => {
     if (!settings.enabled || !settings.wanderAround || isSleeping) return;
@@ -149,6 +169,7 @@ export default function FloatingPet({ settings, onOpenSettings }: FloatingPetPro
   };
 
   const basePx = 64 * settings.size;
+  const motion = motionStyle(pet.motion, isSignatureActive, isSleeping);
 
   return (
     <div
@@ -158,27 +179,71 @@ export default function FloatingPet({ settings, onOpenSettings }: FloatingPetPro
         opacity: settings.opacity / 100,
         zIndex: 50,
       }}
-      className="fixed select-none touch-none transition-transform duration-300"
+      className="fixed select-none touch-none transition-[left,top] duration-700 ease-in-out"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
     >
       {bubbleText && settings.speechBubbles && (
-        <div className="mb-2 -translate-x-1/4 whitespace-nowrap rounded-2xl bg-slate-900/95 border border-white/20 px-3 py-1.5 text-xs font-bold text-white shadow-xl">
+        <div
+          className="mb-2 -translate-x-1/4 whitespace-nowrap rounded-2xl border px-3 py-1.5 text-xs font-bold text-white shadow-xl"
+          style={{ backgroundColor: "rgba(15,23,42,0.95)", borderColor: `${pet.accent}66` }}
+        >
           {bubbleText}
         </div>
       )}
 
       <div
-        style={{ width: `${basePx}px`, height: `${basePx}px` }}
-        className={`relative rounded-full flex items-center justify-center bg-slate-900/80 border border-white/20 shadow-lg cursor-grab active:cursor-grabbing ${
-          isSignatureActive ? "scale-125 ring-2 ring-cyan-300" : "hover:scale-105"
+        style={{
+          width: `${basePx}px`,
+          height: `${basePx}px`,
+          borderColor: `${pet.accent}66`,
+          boxShadow: `0 10px 30px ${pet.accent}33`,
+          ...motion,
+        }}
+        className={`relative rounded-full flex items-center justify-center bg-slate-900/85 border-2 cursor-grab active:cursor-grabbing ${
+          isSignatureActive ? "ring-2 ring-cyan-300" : "hover:scale-105"
         }`}
+        aria-label={`${pet.name} pet`}
+        title={`${pet.name} — tap to chat, double-tap for ${pet.signatureMoveLabel}, hold for settings`}
       >
-        <span style={{ fontSize: `${Math.round(basePx * 0.56)}px` }}>
+        <span style={{ fontSize: `${Math.round(basePx * 0.56)}px`, lineHeight: 1 }}>
           {isSleeping ? "😴" : pet.emoji}
         </span>
+        {isSignatureActive && (
+          <span className="absolute -top-1 -right-1 text-xs">✨</span>
+        )}
       </div>
+
+      <style jsx>{`
+        @keyframes pet-float {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-7px); }
+        }
+        @keyframes pet-bounce {
+          0%, 100% { transform: translateY(0px) scale(1); }
+          40% { transform: translateY(-10px) scale(1.04); }
+          60% { transform: translateY(-2px) scale(0.98); }
+        }
+        @keyframes pet-wiggle {
+          0%, 100% { transform: rotate(0deg); }
+          25% { transform: rotate(-8deg) translateY(-2px); }
+          75% { transform: rotate(8deg) translateY(-2px); }
+        }
+        @keyframes pet-spin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
+        }
+        @keyframes pet-pulse {
+          0%, 100% { transform: scale(1); filter: brightness(1); }
+          50% { transform: scale(1.08); filter: brightness(1.15); }
+        }
+        @keyframes pet-drift {
+          0%, 100% { transform: translate(0px, 0px) rotate(0deg); }
+          25% { transform: translate(3px, -5px) rotate(3deg); }
+          75% { transform: translate(-3px, -3px) rotate(-3deg); }
+        }
+      `}</style>
     </div>
   );
 }
