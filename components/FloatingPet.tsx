@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { BUILTIN_PETS, STORE_PETS, PetSettingsState } from "../lib/pets";
 
 type FloatingPetProps = {
@@ -8,25 +8,9 @@ type FloatingPetProps = {
   onOpenSettings: () => void;
 };
 
-const motionStyle = (motion: string | undefined, active: boolean, sleeping: boolean): React.CSSProperties => {
-  if (sleeping) return { transform: "scale(1)" };
-  if (active) return { transform: "scale(1.25) rotate(-8deg)" };
-  switch (motion) {
-    case "bounce":
-      return { animation: "pet-bounce 1.8s ease-in-out infinite" };
-    case "wiggle":
-      return { animation: "pet-wiggle 2.2s ease-in-out infinite" };
-    case "spin":
-      return { animation: "pet-spin 5s linear infinite" };
-    case "pulse":
-      return { animation: "pet-pulse 2.4s ease-in-out infinite" };
-    case "drift":
-      return { animation: "pet-drift 3.2s ease-in-out infinite" };
-    case "float":
-    default:
-      return { animation: "pet-float 2.8s ease-in-out infinite" };
-  }
-};
+type AnimState = "idle" | "walk" | "hop" | "spin" | "wiggle" | "flip" | "shake" | "sleep" | "signature";
+
+const rand = (min: number, max: number) => Math.round(min + Math.random() * (max - min));
 
 export default function FloatingPet({ settings, onOpenSettings }: FloatingPetProps) {
   const allPets = [...BUILTIN_PETS, ...STORE_PETS];
@@ -34,8 +18,10 @@ export default function FloatingPet({ settings, onOpenSettings }: FloatingPetPro
 
   const [pos, setPos] = useState({ x: 260, y: 420 });
   const [bubbleText, setBubbleText] = useState<string | null>(null);
-  const [isSignatureActive, setIsSignatureActive] = useState(false);
+  const [anim, setAnim] = useState<AnimState>("idle");
+  const [facing, setFacing] = useState<1 | -1>(1);
   const [isSleeping, setIsSleeping] = useState(false);
+  const [popKey, setPopKey] = useState(0);
 
   const draggingRef = useRef(false);
   const offsetRef = useRef({ x: 0, y: 0 });
@@ -44,83 +30,129 @@ export default function FloatingPet({ settings, onOpenSettings }: FloatingPetPro
   const longPressTimerRef = useRef<number | null>(null);
   const bubbleTimerRef = useRef<number | null>(null);
   const phraseIdxRef = useRef(0);
+  const idleActionRef = useRef<number | null>(null);
+  const wanderRef = useRef<number | null>(null);
+  const sleepRef = useRef<number | null>(null);
+  const animResetRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     setPos({
-      x: Math.max(16, window.innerWidth - 92),
-      y: Math.min(window.innerHeight - 170, Math.max(120, Math.round(window.innerHeight * 0.52))),
+      x: Math.max(16, window.innerWidth - 100),
+      y: Math.min(window.innerHeight - 180, Math.max(120, Math.round(window.innerHeight * 0.58))),
     });
   }, []);
 
-  const showSpeech = (text: string) => {
+  const clearTimer = (ref: React.MutableRefObject<number | null>) => {
+    if (ref.current) { window.clearTimeout(ref.current); ref.current = null; }
+  };
+
+  const showSpeech = useCallback((text: string) => {
     if (!settings.speechBubbles) return;
     setBubbleText(text);
-    if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
-    const durationMs = Math.round(2200 * (settings.bubbleTime || 1));
+    clearTimer(bubbleTimerRef);
+    const durationMs = Math.round(2400 * (settings.bubbleTime || 1));
     bubbleTimerRef.current = window.setTimeout(() => {
-      setBubbleText(null);
+      if (mountedRef.current) setBubbleText(null);
     }, durationMs);
-  };
+  }, [settings.speechBubbles, settings.bubbleTime]);
+
+  const triggerAnim = useCallback((next: AnimState, ms = 900) => {
+    setAnim(next);
+    setPopKey((k) => k + 1);
+    clearTimer(animResetRef);
+    if (next !== "sleep" && next !== "idle") {
+      animResetRef.current = window.setTimeout(() => {
+        if (mountedRef.current) setAnim("idle");
+      }, ms);
+    }
+  }, []);
+
+  const wake = useCallback(() => {
+    setIsSleeping(false);
+    setAnim((a) => (a === "sleep" ? "idle" : a));
+  }, []);
 
   useEffect(() => {
     if (!settings.enabled) return;
-    const sleepMap: Record<string, number | null> = {
-      "30s": 30000,
-      "50s": 50000,
-      "2m": 120000,
-      "5m": 300000,
-      never: null,
-    };
+    const sleepMap: Record<string, number | null> = { "30s": 30000, "50s": 50000, "2m": 120000, "5m": 300000, never: null };
     const ms = sleepMap[settings.fallsAsleepAfter];
+    clearTimer(sleepRef);
     setIsSleeping(false);
     if (!ms) return;
-    const timer = window.setTimeout(() => {
-      setIsSleeping(true);
+    sleepRef.current = window.setTimeout(() => {
+      if (mountedRef.current && !draggingRef.current) {
+        setIsSleeping(true);
+        setAnim("sleep");
+        setBubbleText(null);
+      }
     }, ms);
-    return () => window.clearTimeout(timer);
-  }, [settings.enabled, settings.fallsAsleepAfter, pos.x, pos.y, bubbleText, settings.activePetId]);
+    return () => clearTimer(sleepRef);
+  }, [settings.enabled, settings.fallsAsleepAfter, pos.x, pos.y, bubbleText, settings.activePetId, popKey]);
 
   useEffect(() => {
     if (!settings.enabled || !settings.wanderAround || isSleeping) return;
-    const intervalMs =
-      settings.tricksFrequency === "often"
-        ? 4500
-        : settings.tricksFrequency === "normal"
-        ? 8000
-        : settings.tricksFrequency === "rare"
-        ? 14000
-        : 0;
+    const intervalMs = settings.tricksFrequency === "often" ? 4200 : settings.tricksFrequency === "normal" ? 7500 : settings.tricksFrequency === "rare" ? 14000 : 0;
     if (!intervalMs) return;
-
-    const timer = window.setInterval(() => {
-      if (draggingRef.current || typeof window === "undefined") return;
-      const maxX = Math.max(24, window.innerWidth - 96);
-      const maxY = Math.max(100, window.innerHeight - 180);
-      setPos({
-        x: Math.round(24 + Math.random() * (maxX - 24)),
-        y: Math.round(100 + Math.random() * (maxY - 100)),
-      });
+    wanderRef.current = window.setInterval(() => {
+      if (draggingRef.current || typeof window === "undefined" || !mountedRef.current) return;
+      const maxX = Math.max(24, window.innerWidth - 100);
+      const maxY = Math.max(120, window.innerHeight - 190);
+      const nextX = rand(24, maxX);
+      const nextY = rand(120, maxY);
+      setFacing(nextX < pos.x ? -1 : 1);
+      setAnim("walk");
+      setPos({ x: nextX, y: nextY });
+      window.setTimeout(() => { if (mountedRef.current && !draggingRef.current) setAnim("idle"); }, 900);
     }, intervalMs);
+    return () => { if (wanderRef.current) window.clearInterval(wanderRef.current); };
+  }, [settings.enabled, settings.wanderAround, settings.tricksFrequency, isSleeping, pos.x]);
 
-    return () => window.clearInterval(timer);
-  }, [settings.enabled, settings.wanderAround, settings.tricksFrequency, isSleeping]);
+  useEffect(() => {
+    if (!settings.enabled || isSleeping) return;
+    const intervalMs = settings.tricksFrequency === "often" ? 5000 : settings.tricksFrequency === "normal" ? 9000 : settings.tricksFrequency === "rare" ? 16000 : 0;
+    if (!intervalMs) return;
+    const tricks: AnimState[] = ["hop", "wiggle", "spin", "flip", "shake"];
+    idleActionRef.current = window.setInterval(() => {
+      if (draggingRef.current || !mountedRef.current) return;
+      const roll = Math.random();
+      if (roll < 0.45) {
+        const t = tricks[Math.floor(Math.random() * tricks.length)];
+        triggerAnim(t, t === "spin" ? 1000 : 900);
+        if (settings.reactToActions && Math.random() < 0.5) showSpeech(pet.phrases[phraseIdxRef.current++ % pet.phrases.length]);
+      } else if (roll < 0.75 && settings.speechBubbles) {
+        showSpeech(pet.phrases[phraseIdxRef.current++ % pet.phrases.length]);
+      } else {
+        triggerAnim("hop", 700);
+      }
+    }, intervalMs);
+    return () => { if (idleActionRef.current) window.clearInterval(idleActionRef.current); };
+  }, [settings.enabled, settings.tricksFrequency, isSleeping, pet, settings.reactToActions, settings.speechBubbles, showSpeech, triggerAnim]);
+
+  useEffect(() => () => {
+    [bubbleTimerRef, longPressTimerRef, animResetRef, sleepRef].forEach((r) => { if (r.current) window.clearTimeout(r.current as number); });
+    if (idleActionRef.current) window.clearInterval(idleActionRef.current);
+    if (wanderRef.current) window.clearInterval(wanderRef.current);
+  }, []);
 
   if (!settings.enabled) return null;
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     draggingRef.current = true;
     movedRef.current = false;
-    setIsSleeping(false);
-    offsetRef.current = {
-      x: e.clientX - pos.x,
-      y: e.clientY - pos.y,
-    };
+    wake();
+    offsetRef.current = { x: e.clientX - pos.x, y: e.clientY - pos.y };
     e.currentTarget.setPointerCapture(e.pointerId);
-
-    if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+    clearTimer(longPressTimerRef);
     longPressTimerRef.current = window.setTimeout(() => {
       if (!movedRef.current) {
+        if (settings.vibrateOnTouch && typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(20);
         onOpenSettings();
       }
     }, 650);
@@ -128,121 +160,167 @@ export default function FloatingPet({ settings, onOpenSettings }: FloatingPetPro
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!draggingRef.current || typeof window === "undefined") return;
+    const dx = e.clientX - (pos.x + offsetRef.current.x);
+    if (Math.abs(dx) > 2) setFacing(dx < 0 ? -1 : 1);
     movedRef.current = true;
-    if (longPressTimerRef.current) {
-      window.clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-    const maxX = Math.max(12, window.innerWidth - 76);
-    const maxY = Math.max(60, window.innerHeight - 130);
-    setPos({
-      x: Math.min(maxX, Math.max(12, e.clientX - offsetRef.current.x)),
-      y: Math.min(maxY, Math.max(60, e.clientY - offsetRef.current.y)),
-    });
+    clearTimer(longPressTimerRef);
+    const maxX = Math.max(8, window.innerWidth - 84);
+    const maxY = Math.max(60, window.innerHeight - 140);
+    setPos({ x: Math.min(maxX, Math.max(8, e.clientX - offsetRef.current.x)), y: Math.min(maxY, Math.max(60, e.clientY - offsetRef.current.y)) });
   };
 
   const handlePointerUp = () => {
     if (!draggingRef.current) return;
     draggingRef.current = false;
-    if (longPressTimerRef.current) {
-      window.clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-
+    clearTimer(longPressTimerRef);
     if (!movedRef.current) {
-      if (settings.vibrateOnTouch && typeof navigator !== "undefined" && "vibrate" in navigator) {
-        navigator.vibrate(18);
-      }
-
+      if (settings.vibrateOnTouch && typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(12);
       const now = Date.now();
       if (now - lastTapRef.current < 320) {
-        setIsSignatureActive(true);
+        triggerAnim("signature", 1100);
         showSpeech(`${pet.signatureMoveLabel}! ✨`);
-        window.setTimeout(() => setIsSignatureActive(false), 900);
       } else {
-        const line = pet.phrases[phraseIdxRef.current % pet.phrases.length];
-        phraseIdxRef.current += 1;
-        showSpeech(line);
+        const tapAnims: AnimState[] = ["hop", "wiggle", "shake"];
+        triggerAnim(tapAnims[Math.floor(Math.random() * tapAnims.length)], 700);
+        showSpeech(pet.phrases[phraseIdxRef.current++ % pet.phrases.length]);
       }
       lastTapRef.current = now;
+    } else {
+      setAnim("idle");
     }
   };
 
-  const basePx = 64 * settings.size;
-  const motion = motionStyle(pet.motion, isSignatureActive, isSleeping);
+  const basePx = Math.round(72 * settings.size);
+  const emojiPx = Math.round(basePx * 0.78);
+  const sleeping = isSleeping || anim === "sleep";
+
+  const animClass = (() => {
+    if (sleeping) return "pet-sleep";
+    switch (anim) {
+      case "walk": return "pet-walk";
+      case "hop": return "pet-hop";
+      case "spin": return "pet-spin-once";
+      case "wiggle": return "pet-wiggle";
+      case "flip": return "pet-flip";
+      case "shake": return "pet-shake";
+      case "signature": return pet.motion === "spin" ? "pet-spin-once" : pet.motion === "bounce" ? "pet-hop" : pet.motion === "pulse" ? "pet-pulse" : "pet-flip";
+      default:
+        switch (pet.motion) {
+          case "bounce": return "pet-idle-bounce";
+          case "wiggle": return "pet-idle-wiggle";
+          case "spin": return "pet-idle-spin";
+          case "pulse": return "pet-idle-pulse";
+          case "drift": return "pet-idle-drift";
+          case "float":
+          default: return "pet-idle-float";
+        }
+    }
+  })();
 
   return (
     <div
-      style={{
-        left: `${pos.x}px`,
-        top: `${pos.y}px`,
-        opacity: settings.opacity / 100,
-        zIndex: 50,
-      }}
-      className="fixed select-none touch-none transition-[left,top] duration-700 ease-in-out"
+      style={{ left: `${pos.x}px`, top: `${pos.y}px`, opacity: settings.opacity / 100, zIndex: 50 }}
+      className="fixed select-none touch-none"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
     >
-      {bubbleText && settings.speechBubbles && (
-        <div
-          className="mb-2 -translate-x-1/4 whitespace-nowrap rounded-2xl border px-3 py-1.5 text-xs font-bold text-white shadow-xl"
-          style={{ backgroundColor: "rgba(15,23,42,0.95)", borderColor: `${pet.accent}66` }}
-        >
-          {bubbleText}
+      {bubbleText && settings.speechBubbles && !sleeping && (
+        <div className="absolute left-1/2 -translate-x-1/2 -top-2 -translate-y-full pointer-events-none">
+          <div
+            className="relative max-w-[180px] rounded-2xl px-3 py-2 text-[11px] font-semibold text-white shadow-2xl border"
+            style={{ backgroundColor: "rgba(15,23,42,0.96)", borderColor: `${pet.accent}66` }}
+          >
+            <span className="block leading-snug text-center whitespace-normal">{bubbleText}</span>
+            <span
+              className="absolute left-1/2 -bottom-[6px] h-3 w-3 -translate-x-1/2 rotate-45 border-r border-b"
+              style={{ backgroundColor: "rgba(15,23,42,0.96)", borderColor: `${pet.accent}66` }}
+            />
+          </div>
         </div>
       )}
 
       <div
-        style={{
-          width: `${basePx}px`,
-          height: `${basePx}px`,
-          borderColor: `${pet.accent}66`,
-          boxShadow: `0 10px 30px ${pet.accent}33`,
-          ...motion,
-        }}
-        className={`relative rounded-full flex items-center justify-center bg-slate-900/85 border-2 cursor-grab active:cursor-grabbing ${
-          isSignatureActive ? "ring-2 ring-cyan-300" : "hover:scale-105"
-        }`}
+        key={popKey}
+        className={`relative flex items-center justify-center cursor-grab active:cursor-grabbing ${animClass}`}
+        style={{ width: `${basePx}px`, height: `${basePx}px` }}
         aria-label={`${pet.name} pet`}
         title={`${pet.name} — tap to chat, double-tap for ${pet.signatureMoveLabel}, hold for settings`}
       >
-        <span style={{ fontSize: `${Math.round(basePx * 0.56)}px`, lineHeight: 1 }}>
-          {isSleeping ? "😴" : pet.emoji}
+        <div
+          className="absolute inset-0 rounded-full blur-xl"
+          style={{ backgroundColor: pet.accent, opacity: sleeping ? 0.08 : 0.22, transform: "scale(0.9)" }}
+        />
+        <div
+          className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full blur-[3px]"
+          style={{ width: `${basePx * 0.55}px`, height: `${basePx * 0.16}px`, backgroundColor: "rgba(0,0,0,0.35)" }}
+        />
+        <span
+          style={{
+            fontSize: `${emojiPx}px`,
+            lineHeight: 1,
+            transform: `scaleX(${facing})`,
+            filter: sleeping ? "grayscale(0.2) brightness(0.85)" : `drop-shadow(0 6px 10px ${pet.accent}55)`,
+            transition: "transform 0.15s ease",
+          }}
+        >
+          {sleeping ? "😴" : pet.emoji}
         </span>
-        {isSignatureActive && (
-          <span className="absolute -top-1 -right-1 text-xs">✨</span>
+
+        {anim === "signature" && (
+          <>
+            <span className="absolute -top-1 -right-1 text-sm pet-sparkle">✨</span>
+            <span className="absolute -top-2 left-0 text-xs pet-sparkle" style={{ animationDelay: "0.1s" }}>✨</span>
+            <span className="absolute top-0 -left-2 text-xs pet-sparkle" style={{ animationDelay: "0.2s" }}>💫</span>
+          </>
         )}
+
+        {sleeping && <span className="absolute -top-3 right-0 text-xs text-white/80 pet-zzz">z z z</span>}
+      </div>
+
+      <div className="mt-0.5 flex justify-center pointer-events-none">
+        <span
+          className="px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wide"
+          style={{ color: pet.accent, backgroundColor: "rgba(2,6,23,0.55)", border: `1px solid ${pet.accent}33` }}
+        >
+          {pet.name}
+        </span>
       </div>
 
       <style jsx>{`
-        @keyframes pet-float {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-7px); }
-        }
-        @keyframes pet-bounce {
-          0%, 100% { transform: translateY(0px) scale(1); }
-          40% { transform: translateY(-10px) scale(1.04); }
-          60% { transform: translateY(-2px) scale(0.98); }
-        }
-        @keyframes pet-wiggle {
-          0%, 100% { transform: rotate(0deg); }
-          25% { transform: rotate(-8deg) translateY(-2px); }
-          75% { transform: rotate(8deg) translateY(-2px); }
-        }
-        @keyframes pet-spin {
-          0% { transform: rotate(0deg); }
-          100% { transform: rotate(360deg); }
-        }
-        @keyframes pet-pulse {
-          0%, 100% { transform: scale(1); filter: brightness(1); }
-          50% { transform: scale(1.08); filter: brightness(1.15); }
-        }
-        @keyframes pet-drift {
-          0%, 100% { transform: translate(0px, 0px) rotate(0deg); }
-          25% { transform: translate(3px, -5px) rotate(3deg); }
-          75% { transform: translate(-3px, -3px) rotate(-3deg); }
-        }
+        @keyframes pet-idle-float { 0%,100%{ transform: translateY(0px) rotate(0deg);} 50%{ transform: translateY(-7px) rotate(1deg);} }
+        @keyframes pet-idle-bounce { 0%,100%{ transform: translateY(0px) scale(1);} 35%{ transform: translateY(-8px) scale(1.03,0.97);} 55%{ transform: translateY(0px) scale(0.97,1.03);} }
+        @keyframes pet-idle-wiggle { 0%,100%{ transform: rotate(0deg) translateY(0);} 25%{ transform: rotate(-5deg) translateY(-2px);} 75%{ transform: rotate(5deg) translateY(-2px);} }
+        @keyframes pet-idle-spin { 0%{ transform: rotate(0deg);} 100%{ transform: rotate(360deg);} }
+        @keyframes pet-idle-pulse { 0%,100%{ transform: scale(1);} 50%{ transform: scale(1.06);} }
+        @keyframes pet-idle-drift { 0%,100%{ transform: translate(0,0) rotate(0deg);} 25%{ transform: translate(4px,-6px) rotate(3deg);} 50%{ transform: translate(0,-2px) rotate(0deg);} 75%{ transform: translate(-4px,-5px) rotate(-3deg);} }
+        @keyframes pet-walk { 0%,100%{ transform: translateY(0) rotate(0deg);} 25%{ transform: translateY(-4px) rotate(-6deg);} 75%{ transform: translateY(-4px) rotate(6deg);} }
+        @keyframes pet-hop { 0%{ transform: translateY(0) scale(1,1);} 20%{ transform: translateY(2px) scale(1.1,0.9);} 45%{ transform: translateY(-18px) scale(0.95,1.05);} 70%{ transform: translateY(0) scale(1.05,0.95);} 100%{ transform: translateY(0) scale(1,1);} }
+        @keyframes pet-spin-once { 0%{ transform: rotate(0deg) scale(1);} 50%{ transform: rotate(180deg) scale(1.15);} 100%{ transform: rotate(360deg) scale(1);} }
+        @keyframes pet-wiggle { 0%,100%{ transform: rotate(0deg);} 15%{ transform: rotate(-14deg);} 30%{ transform: rotate(14deg);} 45%{ transform: rotate(-10deg);} 60%{ transform: rotate(10deg);} 75%{ transform: rotate(-6deg);} 90%{ transform: rotate(6deg);} }
+        @keyframes pet-flip { 0%{ transform: perspective(200px) rotateY(0deg) translateY(0);} 40%{ transform: perspective(200px) rotateY(180deg) translateY(-14px);} 100%{ transform: perspective(200px) rotateY(360deg) translateY(0);} }
+        @keyframes pet-shake { 0%,100%{ transform: translateX(0);} 20%{ transform: translateX(-5px) rotate(-4deg);} 40%{ transform: translateX(5px) rotate(4deg);} 60%{ transform: translateX(-4px) rotate(-3deg);} 80%{ transform: translateX(4px) rotate(3deg);} }
+        @keyframes pet-pulse { 0%,100%{ transform: scale(1); filter: brightness(1);} 50%{ transform: scale(1.18); filter: brightness(1.2);} }
+        @keyframes pet-sleep { 0%,100%{ transform: translateY(0) scale(1);} 50%{ transform: translateY(2px) scale(0.98);} }
+        @keyframes pet-sparkle { 0%{ transform: scale(0.4) translateY(0); opacity: 0;} 30%{ opacity: 1;} 100%{ transform: scale(1.2) translateY(-10px); opacity: 0;} }
+        @keyframes pet-zzz { 0%{ transform: translateY(0) scale(0.8); opacity: 0.2;} 50%{ transform: translateY(-6px) scale(1); opacity: 1;} 100%{ transform: translateY(-12px) scale(0.9); opacity: 0;} }
+        .pet-idle-float { animation: pet-idle-float 2.8s ease-in-out infinite; }
+        .pet-idle-bounce { animation: pet-idle-bounce 1.9s ease-in-out infinite; }
+        .pet-idle-wiggle { animation: pet-idle-wiggle 2.2s ease-in-out infinite; }
+        .pet-idle-spin { animation: pet-idle-spin 6s linear infinite; }
+        .pet-idle-pulse { animation: pet-idle-pulse 2.4s ease-in-out infinite; }
+        .pet-idle-drift { animation: pet-idle-drift 3.4s ease-in-out infinite; }
+        .pet-walk { animation: pet-walk 0.35s ease-in-out infinite; }
+        .pet-hop { animation: pet-hop 0.7s ease-out; }
+        .pet-spin-once { animation: pet-spin-once 0.9s ease-in-out; }
+        .pet-wiggle { animation: pet-wiggle 0.8s ease-in-out; }
+        .pet-flip { animation: pet-flip 0.8s ease-in-out; }
+        .pet-shake { animation: pet-shake 0.55s ease-in-out; }
+        .pet-pulse { animation: pet-pulse 0.7s ease-in-out; }
+        .pet-sleep { animation: pet-sleep 2.6s ease-in-out infinite; }
+        .pet-sparkle { animation: pet-sparkle 0.9s ease-out forwards; }
+        .pet-zzz { animation: pet-zzz 1.8s ease-in-out infinite; }
       `}</style>
     </div>
   );
