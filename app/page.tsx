@@ -224,6 +224,8 @@ export default function HomePage() {
           onClose={() => setPetsModalOpen(false)}
           settings={petSettings}
           onChangeSettings={handleUpdatePetSettings}
+          wallpaper={wallpaper}
+          onSelectWallpaper={(id) => setWallpaper(id)}
         />
 
         <nav className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 ios-glass rounded-full px-3 py-2 flex gap-2">

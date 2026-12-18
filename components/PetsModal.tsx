@@ -15,12 +15,15 @@ import {
   MovingFps,
   AgentWorkMode,
 } from "../lib/pets";
+import { WALLPAPERS } from "../lib/veloframe";
 
 type PetsModalProps = {
   open: boolean;
   onClose: () => void;
   settings: PetSettingsState;
   onChangeSettings: (next: PetSettingsState) => void;
+  wallpaper: string;
+  onSelectWallpaper: (id: string) => void;
 };
 
 export default function PetsModal({
@@ -28,6 +31,8 @@ export default function PetsModal({
   onClose,
   settings,
   onChangeSettings,
+  wallpaper,
+  onSelectWallpaper,
 }: PetsModalProps) {
   const [storeOpen, setStoreOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -191,6 +196,44 @@ export default function PetsModal({
                   </div>
                 );
               })}
+            </div>
+
+            <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-bold">Wallpaper</div>
+                  <div className="text-[11px] text-white/60">Change the app background behind your pet</div>
+                </div>
+                <span className="text-[10px] text-white/50">{WALLPAPERS.length} themes</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {WALLPAPERS.map((w) => (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => onSelectWallpaper(w.id)}
+                    className={`rounded-xl border px-2.5 py-2 text-left flex items-center gap-2 ${
+                      wallpaper === w.id
+                        ? "border-cyan-400 bg-cyan-400/10 text-cyan-100"
+                        : "border-white/10 bg-black/20 text-white/80 hover:bg-white/10"
+                    }`}
+                  >
+                    {w.imageSrc ? (
+                      <img src={w.imageSrc} alt={w.label} className="w-8 h-8 rounded-lg object-cover border border-white/20 shrink-0" />
+                    ) : w.videoSrc ? (
+                      <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-slate-800 to-black border border-white/20 flex items-center justify-center text-[8px] font-extrabold text-cyan-300 shrink-0">
+                        LIVE
+                      </div>
+                    ) : (
+                      <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-cyan-500/50 via-purple-500/50 to-emerald-400/40 border border-white/20 shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold truncate">{w.label}</div>
+                      <div className="text-[9px] text-white/50 truncate">{w.subtitle}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
