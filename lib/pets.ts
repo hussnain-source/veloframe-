@@ -19,6 +19,8 @@ export interface PetDefinition {
   phrases: string[];
   signatureMoveLabel: string;
   motion?: PetMotion;
+  /** Optional AntiGem-style sprite pack folder under /public (e.g. /pets/poko) */
+  packSrc?: string;
 }
 
 export interface PetSettingsState {
@@ -45,6 +47,7 @@ export interface PetSettingsState {
 export const PET_STORAGE_KEY = "veloframe_pets_state_v1";
 
 export const BUILTIN_PETS: PetDefinition[] = [
+  { id: "poko", name: "Poko", subtitle: "Bean sprout buddy", emoji: "💜", accent: "#a78bfa", phrases: ["Hi hi! I'm Poko!", "Bean buddy ready!", "Boop!", "Let's make it pop!"], signatureMoveLabel: "Sprout Sparkle", motion: "bounce", packSrc: "/pets/poko" },
   { id: "gemmy", name: "Gemmy", subtitle: "Gem buddy", emoji: "🟣", accent: "#a855f7", phrases: ["Sparkle time!", "I'm Gemmy!", "Shiny vibes ✨"], signatureMoveLabel: "Crystal Spin", motion: "spin" },
   { id: "kitsu", name: "Kitsu", subtitle: "Nine-tailed fox", emoji: "🦊", accent: "#fb923c", phrases: ["Nine tails ready!", "Kitsu on patrol!", "Foxfire glow 🔥"], signatureMoveLabel: "Tail Flare", motion: "wiggle" },
   { id: "frost", name: "Frost", subtitle: "Polar bear cub", emoji: "🐻‍❄️", accent: "#93c5fd", phrases: ["Brrr-illiant!", "Frost here!", "Chill mode on ❄️"], signatureMoveLabel: "Snow Hop", motion: "bounce" },
@@ -80,7 +83,7 @@ export const STORE_PETS: PetDefinition[] = [
 
 export const DEFAULT_PET_SETTINGS: PetSettingsState = {
   enabled: true,
-  activePetId: "mist",
+  activePetId: "poko",
   installedStoreIds: [],
   size: 1.0,
   opacity: 80,

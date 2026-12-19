@@ -3,6 +3,16 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { BUILTIN_PETS, STORE_PETS, PetSettingsState } from "../lib/pets";
 
+type PackFrame = { i: number; ms: number };
+type PackAnim = { sheet: string; frameW: number; frameH: number; cols: number; frames: PackFrame[]; loop?: boolean };
+type PackJson = {
+  canvas: { w: number; h: number };
+  anchor?: { x: number; baseline: number };
+  animations: Record<string, PackAnim>;
+  states?: Record<string, string[]>;
+  reactions?: Record<string, string>;
+};
+
 type FloatingPetProps = {
   settings: PetSettingsState;
   onOpenSettings: () => void;
@@ -22,6 +32,14 @@ export default function FloatingPet({ settings, onOpenSettings }: FloatingPetPro
   const [facing, setFacing] = useState<1 | -1>(1);
   const [isSleeping, setIsSleeping] = useState(false);
   const [popKey, setPopKey] = useState(0);
+
+  // Sprite-pack (AntiGem-style) state
+  const [pack, setPack] = useState<PackJson | null>(null);
+  const [packAnim, setPackAnim] = useState<string>("idle");
+  const [packFrame, setPackFrame] = useState(0);
+  const packRef = useRef<PackJson | null>(null);
+  const packTimerRef = useRef<number | null>(null);
+  const packAnimRef = useRef<string>("idle");
 
   const draggingRef = useRef(false);
   const offsetRef = useRef({ x: 0, y: 0 });
@@ -48,6 +66,68 @@ export default function FloatingPet({ settings, onOpenSettings }: FloatingPetPro
       y: Math.min(window.innerHeight - 180, Math.max(120, Math.round(window.innerHeight * 0.58))),
     });
   }, []);
+
+  // Load sprite pack (if this pet has one)
+  useEffect(() => {
+    let cancelled = false;
+    setPack(null);
+    packRef.current = null;
+    setPackAnim("idle");
+    packAnimRef.current = "idle";
+    setPackFrame(0);
+    if (!pet.packSrc) return;
+    (async () => {
+      try {
+        const res = await fetch(`${pet.packSrc}/pack.json`, { cache: "force-cache" });
+        if (!res.ok) return;
+        const data = (await res.json()) as PackJson;
+        if (!cancelled && data && data.animations) {
+          packRef.current = data;
+          setPack(data);
+        }
+      } catch {
+        // fall back to emoji pet
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [pet.packSrc, pet.id]);
+
+  const playPack = useCallback((name: string, force = false) => {
+    const p = packRef.current;
+    if (!p || !p.animations[name]) return;
+    if (!force && packAnimRef.current === name) return;
+    packAnimRef.current = name;
+    setPackAnim(name);
+    setPackFrame(0);
+  }, []);
+
+  // Drive sprite animation frames
+  useEffect(() => {
+    const p = packRef.current;
+    if (!p) return;
+    const anim = p.animations[packAnim] || p.animations["idle"];
+    if (!anim || !anim.frames || anim.frames.length === 0) return;
+    const frame = anim.frames[Math.min(packFrame, anim.frames.length - 1)];
+    const ms = Math.max(40, frame?.ms ?? 180);
+    packTimerRef.current = window.setTimeout(() => {
+      const next = packFrame + 1;
+      if (next < anim.frames.length) {
+        setPackFrame(next);
+      } else {
+        const loops = anim.loop !== false;
+        if (loops) {
+          setPackFrame(0);
+        } else {
+          // return to idle (or sleeping idle)
+          const fallback = isSleeping ? "sleeping" : "idle";
+          packAnimRef.current = fallback;
+          setPackAnim(fallback);
+          setPackFrame(0);
+        }
+      }
+    }, ms);
+    return () => { if (packTimerRef.current) window.clearTimeout(packTimerRef.current); };
+  }, [pack, packAnim, packFrame, isSleeping]);
 
   const clearTimer = (ref: React.MutableRefObject<number | null>) => {
     if (ref.current) { window.clearTimeout(ref.current); ref.current = null; }
@@ -77,7 +157,8 @@ export default function FloatingPet({ settings, onOpenSettings }: FloatingPetPro
   const wake = useCallback(() => {
     setIsSleeping(false);
     setAnim((a) => (a === "sleep" ? "idle" : a));
-  }, []);
+    if (packRef.current) playPack("idle", true);
+  }, [playPack]);
 
   useEffect(() => {
     if (!settings.enabled) return;
@@ -91,10 +172,11 @@ export default function FloatingPet({ settings, onOpenSettings }: FloatingPetPro
         setIsSleeping(true);
         setAnim("sleep");
         setBubbleText(null);
+        if (packRef.current) playPack("sleeping", true);
       }
     }, ms);
     return () => clearTimer(sleepRef);
-  }, [settings.enabled, settings.fallsAsleepAfter, pos.x, pos.y, bubbleText, settings.activePetId, popKey]);
+  }, [settings.enabled, settings.fallsAsleepAfter, pos.x, pos.y, bubbleText, settings.activePetId, popKey, playPack]);
 
   useEffect(() => {
     if (!settings.enabled || !settings.wanderAround || isSleeping) return;
@@ -108,32 +190,39 @@ export default function FloatingPet({ settings, onOpenSettings }: FloatingPetPro
       const nextY = rand(120, maxY);
       setFacing(nextX < pos.x ? -1 : 1);
       setAnim("walk");
+      if (packRef.current) playPack(packRef.current.animations["roam"] ? "roam" : "working", true);
       setPos({ x: nextX, y: nextY });
-      window.setTimeout(() => { if (mountedRef.current && !draggingRef.current) setAnim("idle"); }, 900);
+      window.setTimeout(() => { if (mountedRef.current && !draggingRef.current) { setAnim("idle"); if (packRef.current) playPack("idle", true); } }, 900);
     }, intervalMs);
     return () => { if (wanderRef.current) window.clearInterval(wanderRef.current); };
-  }, [settings.enabled, settings.wanderAround, settings.tricksFrequency, isSleeping, pos.x]);
+  }, [settings.enabled, settings.wanderAround, settings.tricksFrequency, isSleeping, pos.x, playPack]);
 
   useEffect(() => {
     if (!settings.enabled || isSleeping) return;
     const intervalMs = settings.tricksFrequency === "often" ? 5000 : settings.tricksFrequency === "normal" ? 9000 : settings.tricksFrequency === "rare" ? 16000 : 0;
     if (!intervalMs) return;
     const tricks: AnimState[] = ["hop", "wiggle", "spin", "flip", "shake"];
+    const packTricks = ["dance", "love", "wave", "spin", "munch", "idle_blink"];
     idleActionRef.current = window.setInterval(() => {
       if (draggingRef.current || !mountedRef.current) return;
       const roll = Math.random();
       if (roll < 0.45) {
         const t = tricks[Math.floor(Math.random() * tricks.length)];
         triggerAnim(t, t === "spin" ? 1000 : 900);
+        if (packRef.current) {
+          const choices = packTricks.filter((n) => !!packRef.current?.animations[n]);
+          if (choices.length) playPack(choices[Math.floor(Math.random() * choices.length)], true);
+        }
         if (settings.reactToActions && Math.random() < 0.5) showSpeech(pet.phrases[phraseIdxRef.current++ % pet.phrases.length]);
       } else if (roll < 0.75 && settings.speechBubbles) {
         showSpeech(pet.phrases[phraseIdxRef.current++ % pet.phrases.length]);
       } else {
         triggerAnim("hop", 700);
+        if (packRef.current && packRef.current.animations["tapRight"]) playPack("tapRight", true);
       }
     }, intervalMs);
     return () => { if (idleActionRef.current) window.clearInterval(idleActionRef.current); };
-  }, [settings.enabled, settings.tricksFrequency, isSleeping, pet, settings.reactToActions, settings.speechBubbles, showSpeech, triggerAnim]);
+  }, [settings.enabled, settings.tricksFrequency, isSleeping, pet, settings.reactToActions, settings.speechBubbles, showSpeech, triggerAnim, playPack]);
 
   useEffect(() => () => {
     [bubbleTimerRef, longPressTimerRef, animResetRef, sleepRef].forEach((r) => { if (r.current) window.clearTimeout(r.current as number); });
@@ -179,14 +268,20 @@ export default function FloatingPet({ settings, onOpenSettings }: FloatingPetPro
       if (now - lastTapRef.current < 320) {
         triggerAnim("signature", 1100);
         showSpeech(`${pet.signatureMoveLabel}! ✨`);
+        if (packRef.current) playPack(packRef.current.animations["spin"] ? "spin" : "attention", true);
       } else {
         const tapAnims: AnimState[] = ["hop", "wiggle", "shake"];
         triggerAnim(tapAnims[Math.floor(Math.random() * tapAnims.length)], 700);
         showSpeech(pet.phrases[phraseIdxRef.current++ % pet.phrases.length]);
+        if (packRef.current) {
+          const side = Math.random() < 0.5 ? "tapLeft" : "tapRight";
+          playPack(packRef.current.animations[side] ? side : "attention", true);
+        }
       }
       lastTapRef.current = now;
     } else {
       setAnim("idle");
+      if (packRef.current) playPack("idle", true);
     }
   };
 
@@ -216,6 +311,25 @@ export default function FloatingPet({ settings, onOpenSettings }: FloatingPetPro
         }
     }
   })();
+
+  // Sprite rendering
+  const activePackAnim = pack ? (pack.animations[packAnim] ? packAnim : "idle") : null;
+  const packAnimDef = pack && activePackAnim ? pack.animations[activePackAnim] : null;
+  const packFrameDef = packAnimDef ? packAnimDef.frames[Math.min(packFrame, packAnimDef.frames.length - 1)] : null;
+  const spriteSize = Math.round(basePx * 1.35);
+  const frameW = packAnimDef?.frameW ?? 32;
+  const frameH = packAnimDef?.frameH ?? 32;
+  const frameIndex = packFrameDef?.i ?? 0;
+  const cols = packAnimDef?.cols ?? 1;
+  const col = frameIndex % cols;
+  const row = Math.floor(frameIndex / cols);
+  const scale = spriteSize / frameW;
+  const sheetW = cols * frameW;
+  const totalFrames = Math.max(1, packAnimDef?.frames?.length ?? 1);
+  const rows = Math.max(1, Math.ceil(totalFrames / cols));
+  const sheetH = rows * frameH;
+  const bgX = -col * frameW * scale;
+  const bgY = -row * frameH * scale;
 
   return (
     <div
@@ -256,17 +370,35 @@ export default function FloatingPet({ settings, onOpenSettings }: FloatingPetPro
           className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full blur-[3px]"
           style={{ width: `${basePx * 0.55}px`, height: `${basePx * 0.16}px`, backgroundColor: "rgba(0,0,0,0.35)" }}
         />
-        <span
-          style={{
-            fontSize: `${emojiPx}px`,
-            lineHeight: 1,
-            transform: `scaleX(${facing})`,
-            filter: sleeping ? "grayscale(0.2) brightness(0.85)" : `drop-shadow(0 6px 10px ${pet.accent}55)`,
-            transition: "transform 0.15s ease",
-          }}
-        >
-          {sleeping ? "😴" : pet.emoji}
-        </span>
+        {pack && packAnimDef ? (
+          <div
+            aria-hidden="true"
+            style={{
+              width: `${spriteSize}px`,
+              height: `${spriteSize}px`,
+              backgroundImage: `url(${pet.packSrc}/${packAnimDef.sheet})`,
+              backgroundRepeat: "no-repeat",
+              backgroundPosition: `${bgX}px ${bgY}px`,
+              backgroundSize: `${sheetW * scale}px ${sheetH * scale}px`,
+              imageRendering: "pixelated",
+              transform: `scaleX(${facing})`,
+              filter: sleeping ? "grayscale(0.2) brightness(0.85)" : `drop-shadow(0 6px 10px ${pet.accent}55)`,
+              transition: "transform 0.12s ease",
+            }}
+          />
+        ) : (
+          <span
+            style={{
+              fontSize: `${emojiPx}px`,
+              lineHeight: 1,
+              transform: `scaleX(${facing})`,
+              filter: sleeping ? "grayscale(0.2) brightness(0.85)" : `drop-shadow(0 6px 10px ${pet.accent}55)`,
+              transition: "transform 0.15s ease",
+            }}
+          >
+            {sleeping ? "😴" : pet.emoji}
+          </span>
+        )}
 
         {anim === "signature" && (
           <>
