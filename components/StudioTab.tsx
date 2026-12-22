@@ -13,7 +13,16 @@ import {
   shareClipWithWebShare,
 } from "../lib/veloframe";
 
-type Effect3D = "pop3d" | "orbit" | "swing" | "off";
+type Effect3D = "live" | "hairwind" | "cinematic" | "pop3d" | "orbit" | "off";
+
+const EFFECTS: { id: Effect3D; label: string; hint: string }[] = [
+  { id: "live", label: "Live Portrait", hint: "Body sway + eye blink + hair motion" },
+  { id: "hairwind", label: "Hair Wind", hint: "Windy hair + gentle head movement" },
+  { id: "cinematic", label: "Cinematic", hint: "Slow camera push + parallax depth" },
+  { id: "pop3d", label: "3D Pop", hint: "Depth pop-out effect" },
+  { id: "orbit", label: "3D Orbit", hint: "Smooth orbit parallax" },
+  { id: "off", label: "Still", hint: "No motion" },
+];
 
 type StudioTabProps = {
   username: string;
@@ -34,12 +43,12 @@ export default function StudioTab({
   onExportedClip,
 }: StudioTabProps) {
   const selectedFrame = FRAMES.find((f) => f.id === selectedFrameId) ?? FRAMES[0];
-  const [effect3D, setEffect3D] = useState<Effect3D>("pop3d");
+  const [effect3D, setEffect3D] = useState<Effect3D>("live");
   const [hasMedia, setHasMedia] = useState(false);
   const [isVideo, setIsVideo] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [isProcessing3D, setIsProcessing3D] = useState(false);
-  const [loadingText, setLoadingText] = useState("Preparing 3D Depth...");
+  const [loadingText, setLoadingText] = useState("Preparing live portrait...");
   const [isExporting, setIsExporting] = useState(false);
   const [progress, setProgress] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -61,25 +70,32 @@ export default function StudioTab({
     off.width = size;
     off.height = size;
     const ctx = off.getContext("2d")!;
-    ctx.filter = "blur(10px)";
+    // Slight blur keeps depth smooth so the animation doesn't tear edges.
+    ctx.filter = "blur(8px)";
     ctx.drawImage(img, 0, 0, size, size);
     ctx.filter = "none";
 
     const data = ctx.getImageData(0, 0, size, size).data;
     const out = ctx.createImageData(size, size);
 
+    // Heuristic depth: center-weighted subject + brightness + gentle upper-face boost.
+    // This drives a "live portrait" style motion (subtle body/hair parallax) without a heavy AI model.
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         const idx = (y * size + x) * 4;
-        const nx = (x - size * 0.5) / (size * 0.45);
-        const ny = (y - size * 0.5) / (size * 0.45);
+        const nx = (x - size * 0.5) / (size * 0.46);
+        const ny = (y - size * 0.5) / (size * 0.46);
         const radial = Math.max(0, 1 - Math.min(1, Math.sqrt(nx * nx + ny * ny)));
         const smoothRadial = radial * radial * (3 - 2 * radial);
+
         const lum = (data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114) / 255;
-        const depth = Math.round((smoothRadial * 0.75 + lum * 0.25) * 255);
-        out.data[idx] = depth;
-        out.data[idx + 1] = depth;
-        out.data[idx + 2] = depth;
+        const faceBias = Math.max(0, 1 - Math.abs(ny + 0.15) * 1.4) * 0.18; // slight bias around upper-middle
+        const hairBias = Math.max(0, 1 - Math.abs(ny + 0.55) * 1.8) * 0.08;   // tiny bias near top (hair area)
+        const depth = Math.max(0, Math.min(1, smoothRadial * 0.68 + lum * 0.22 + faceBias + hairBias));
+        const d = Math.round(depth * 255);
+        out.data[idx] = d;
+        out.data[idx + 1] = d;
+        out.data[idx + 2] = d;
         out.data[idx + 3] = 255;
       }
     }
@@ -89,7 +105,7 @@ export default function StudioTab({
 
   const applyImageWithDepth = (img: HTMLImageElement) => {
     setIsProcessing3D(true);
-    setLoadingText("Analyzing Subject & Depth...");
+    setLoadingText("Analyzing photo for live motion...");
 
     depthCanvasRef.current = buildSmoothDepthMap(img);
     imgElementRef.current = img;
@@ -97,7 +113,7 @@ export default function StudioTab({
     setHasMedia(true);
 
     setTimeout(() => {
-      setLoadingText("Applying Clean Pop 3D...");
+      setLoadingText("Adding body, blink & hair motion...");
     }, 300);
     setTimeout(() => {
       setIsProcessing3D(false);
@@ -128,17 +144,51 @@ export default function StudioTab({
       uniform vec2 u_offset;
       uniform float u_zoom;
       uniform float u_pop;
+      uniform float u_time;
+      uniform float u_blink;
+      uniform float u_hair;
+      uniform float u_bob;
       varying vec2 v_uv;
 
       void main() {
         vec2 p = (v_uv - 0.5) / u_zoom + 0.5;
         float d = texture2D(u_depth, clamp(p, 0.02, 0.98)).r;
+        vec2 c = p - 0.5;
 
+        // Body/parallax depth pop
         float popScale = 1.0 - (d - 0.5) * u_pop;
-        vec2 lifted = (p - 0.5) * popScale + 0.5;
+        vec2 lifted = c * popScale + 0.5;
         vec2 displaced = lifted + u_offset * (0.35 - d * 0.35);
 
-        gl_FragColor = texture2D(u_img, clamp(displaced, 0.01, 0.99));
+        // Subtle body bob (vertical) so the portrait feels alive
+        displaced.y += sin(u_time * 1.2) * 0.0035 * u_bob;
+
+        // Hair/edge wind: stronger near top and on subject edges
+        float topMask = smoothstep(0.25, -0.55, c.y);
+        float sideMask = smoothstep(0.10, 0.55, abs(c.x));
+        float hairMask = topMask * (0.35 + 0.65 * sideMask) * (0.25 + d * 0.9);
+        float wind = sin(u_time * 2.4 + p.y * 18.0) * 0.010
+                   + sin(u_time * 1.7 + p.y * 9.0) * 0.006;
+        displaced.x += wind * u_hair * hairMask;
+        displaced.y += sin(u_time * 1.8 + p.x * 10.0) * 0.0025 * u_hair * hairMask;
+
+        vec4 color = texture2D(u_img, clamp(displaced, 0.01, 0.99));
+
+        // Eye blink (heuristic): darken a soft eye band in the upper face area
+        vec2 ec = displaced - 0.5;
+        float eyeY = -0.10;
+        float eyeH = 0.055;
+        float blinkOpen = mix(1.0, 0.18, clamp(u_blink, 0.0, 1.0));
+        float eyeBand = exp(-pow((ec.y - eyeY) / (eyeH * blinkOpen), 2.0));
+        float eyeSide = exp(-pow(abs(ec.x) / 0.19, 2.0));
+        float eyeMask = eyeBand * eyeSide * smoothstep(0.55, 0.20, abs(ec.x));
+        color.rgb *= 1.0 - (0.38 * u_blink * eyeMask);
+
+        // Slight global breathe/lighting pulse
+        float breathe = 1.0 + sin(u_time * 1.1) * 0.012 * u_bob;
+        color.rgb *= breathe;
+
+        gl_FragColor = color;
       }
     `;
 
@@ -181,6 +231,10 @@ export default function StudioTab({
     const uOffset = gl.getUniformLocation(prog, "u_offset");
     const uZoom = gl.getUniformLocation(prog, "u_zoom");
     const uPop = gl.getUniformLocation(prog, "u_pop");
+    const uTime = gl.getUniformLocation(prog, "u_time");
+    const uBlink = gl.getUniformLocation(prog, "u_blink");
+    const uHair = gl.getUniformLocation(prog, "u_hair");
+    const uBob = gl.getUniformLocation(prog, "u_bob");
 
     let rafId: number;
     const start = performance.now();
@@ -197,37 +251,80 @@ export default function StudioTab({
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, depthCanvasRef.current);
       }
 
+      const t = (now - start) / 1000;
       const phase = (((now - start) % LOOP_DURATION_MS) / LOOP_DURATION_MS) * Math.PI * 2;
       const wave = 0.5 - 0.5 * Math.cos(phase);
       const mode = effectRef.current;
 
       let ox = 0;
       let oy = 0;
-      let zoom = 1.12;
+      let zoom = 1.08;
       let pop = 0.0;
+      let blink = 0.0;
+      let hair = 0.0;
+      let bob = 0.0;
 
-      if (mode === "pop3d") {
+      // Blink pulse: quick blink around phase ~1.2 and ~4.6 in the loop
+      const blink1 = Math.exp(-Math.pow((phase - 1.1) / 0.22, 2));
+      const blink2 = Math.exp(-Math.pow((phase - 4.4) / 0.20, 2));
+      const blinkPulse = Math.min(1, blink1 + blink2 * 0.85);
+
+      if (mode === "live") {
+        // Natural "live portrait": body sway + breathe + blink + hair wind
+        ox = Math.sin(phase) * 0.018;
+        oy = Math.sin(phase * 0.8) * 0.010 - wave * 0.004;
+        zoom = 1.10 + wave * 0.035;
+        pop = 0.030 + wave * 0.015;
+        blink = blinkPulse;
+        hair = 1.0;
+        bob = 1.0;
+      } else if (mode === "hairwind") {
+        ox = Math.sin(phase * 0.9) * 0.014;
+        oy = Math.sin(phase * 0.6) * 0.008;
+        zoom = 1.09 + wave * 0.025;
+        pop = 0.024;
+        blink = blinkPulse * 0.6;
+        hair = 1.6;
+        bob = 0.8;
+      } else if (mode === "cinematic") {
+        ox = Math.sin(phase * 0.7) * 0.022;
+        oy = Math.cos(phase * 0.5) * 0.012;
+        zoom = 1.06 + wave * 0.055;
+        pop = 0.040;
+        blink = blinkPulse * 0.35;
+        hair = 0.45;
+        bob = 0.6;
+      } else if (mode === "pop3d") {
         ox = Math.sin(phase) * 0.032;
         oy = Math.sin(phase * 0.5) * 0.015;
         zoom = 1.12 + wave * 0.04;
-        pop = 0.035 + wave * 0.025;
+        pop = 0.038 + wave * 0.02;
+        blink = blinkPulse * 0.25;
+        hair = 0.25;
+        bob = 0.4;
       } else if (mode === "orbit") {
         ox = Math.cos(phase) * 0.035;
         oy = Math.sin(phase) * 0.025;
-        zoom = 1.12;
-        pop = 0.02;
-      } else if (mode === "swing") {
-        ox = Math.sin(phase) * 0.04;
-        oy = 0;
-        zoom = 1.12;
-        pop = 0.02;
+        zoom = 1.11;
+        pop = 0.028;
+        blink = blinkPulse * 0.2;
+        hair = 0.2;
+        bob = 0.3;
       } else {
         zoom = 1.04;
+        pop = 0.0;
+        blink = 0.0;
+        hair = 0.0;
+        bob = 0.0;
       }
 
       gl.uniform2f(uOffset, ox, oy);
       gl.uniform1f(uZoom, zoom);
       gl.uniform1f(uPop, pop);
+      gl.uniform1f(uTime, t);
+      gl.uniform1f(uBlink, blink);
+      gl.uniform1f(uHair, hair);
+      gl.uniform1f(uBob, bob);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       rafId = requestAnimationFrame(draw);
     };
@@ -276,9 +373,9 @@ export default function StudioTab({
       recorder.onstop = () => {
         const blob = new Blob(chunks, { type: mimeType });
         const clipUrl = URL.createObjectURL(blob);
-        const filename = `veloframe-pop3d-${username.toLowerCase()}.${ext}`;
+        const filename = `veloframe-live-${effectRef.current}-${username.toLowerCase()}.${ext}`;
 
-        onExportedClip({ url: clipUrl, blob, filename, mimeType });
+        onExportedClip({ url: clipUrl, blob, filename, mimeType, durationSec: LOOP_DURATION_MS / 1000 });
 
         const link = document.createElement("a");
         link.href = clipUrl;
@@ -300,7 +397,7 @@ export default function StudioTab({
       }, LOOP_DURATION_MS);
     } catch {
       const link = document.createElement("a");
-      link.download = `veloframe-pop3d-${username.toLowerCase()}.png`;
+      link.download = `veloframe-live-${username.toLowerCase()}.png`;
       link.href = canvas.toDataURL("image/png");
       link.click();
       setIsExporting(false);
@@ -379,23 +476,27 @@ export default function StudioTab({
         <div className="mt-4 font-bold text-base tracking-wide text-white">@{username}</div>
 
         {!isVideo && (
-          <div className="grid grid-cols-4 gap-1.5 mt-4">
-            {[
-              { id: "pop3d", label: "Pop 3D" },
-              { id: "orbit", label: "3D Orbit" },
-              { id: "swing", label: "3D Swing" },
-              { id: "off", label: "Flat" },
-            ].map((m) => (
-              <button
-                key={m.id}
-                onClick={() => setEffect3D(m.id as Effect3D)}
-                className={`ios-glass-btn py-2 rounded-xl text-[11px] font-bold ${
-                  effect3D === m.id ? "ring-1 ring-cyan-400 text-cyan-200 bg-white/15" : "text-white/70"
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
+          <div className="mt-4">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-bold text-white/80">Live Motion Effects</span>
+              <span className="text-[10px] text-white/50">Image → Live Video</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {EFFECTS.map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => setEffect3D(m.id)}
+                  className={`ios-glass-btn p-2.5 rounded-xl text-left ${
+                    effect3D === m.id ? "ring-1 ring-cyan-400 bg-white/15" : "text-white/75"
+                  }`}
+                >
+                  <div className={`text-[11px] font-bold ${effect3D === m.id ? "text-cyan-200" : "text-white"}`}>
+                    {m.label}
+                  </div>
+                  <div className="text-[9px] text-white/55 leading-snug mt-0.5">{m.hint}</div>
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -406,7 +507,7 @@ export default function StudioTab({
           className="ios-glass-btn w-full mt-3 py-3.5 rounded-2xl text-sm font-bold text-cyan-200 flex items-center justify-center gap-2"
         >
           <Upload className="w-4 h-4" />
-          {isProcessing3D ? "Generating Pop 3D..." : "Upload Photo (Pop 3D) or Video"}
+          {isProcessing3D ? "Creating Live Motion..." : "Upload Photo (Image → Live Video) or Video"}
         </button>
 
         <div className="grid grid-cols-2 gap-2.5 mt-3">
@@ -421,7 +522,7 @@ export default function StudioTab({
               </>
             ) : (
               <>
-                <Download className="w-4 h-4 shrink-0" /> Export Pop 3D Video
+                <Download className="w-4 h-4 shrink-0" /> Export Live Video
               </>
             )}
           </button>
