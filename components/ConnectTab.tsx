@@ -196,7 +196,7 @@ export default function ConnectTab({
       <div className="ios-glass rounded-[28px] p-5">
         <div className="flex items-center gap-2 mb-2">
           <Film className="w-4 h-4 text-purple-300" />
-          <h3 className="text-sm font-bold text-white">Exported Loop</h3>
+          <h3 className="text-sm font-bold text-white">Exported Portrait</h3>
         </div>
 
         {exportedClip ? (
