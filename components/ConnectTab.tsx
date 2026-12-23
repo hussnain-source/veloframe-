@@ -206,7 +206,7 @@ export default function ConnectTab({
               onClick={handleShareClip}
               className="flex-1 ios-glass-btn py-2.5 rounded-xl text-xs font-bold text-cyan-200 flex items-center justify-center gap-1.5"
             >
-              <Send className="w-3.5 h-3.5" /> Share Loop
+              <Send className="w-3.5 h-3.5" /> Share Portrait
             </button>
             <a
               href={exportedClip.url}
@@ -222,7 +222,7 @@ export default function ConnectTab({
             onClick={onGoToStudio}
             className="w-full ios-glass-btn py-2.5 rounded-xl text-xs font-bold text-white/80"
           >
-            Create a Pop 3D Loop in Studio First
+            Create a Daily Portrait in Studio First
           </button>
         )}
 

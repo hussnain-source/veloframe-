@@ -9,7 +9,7 @@ export type FrameOption = {
   handle: string;
   ring: string;
   color: string;
-  video: string;
+  video?: string;
   note: string;
 };
 
@@ -286,8 +286,8 @@ export async function shareClipWithWebShare(
   try {
     const file = new File([clip.blob], clip.filename, { type: clip.mimeType });
     const shareData: ShareData = {
-      title: `@${username} — VeloFrame 3.5s Loop`,
-      text: `Check out my 3.5-second animated VeloFrame avatar (@${username})`,
+      title: `@${username} — VeloFrame`,
+      text: `Check out my VeloFrame portrait (@${username})`,
       files: [file],
     };
 

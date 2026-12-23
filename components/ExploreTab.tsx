@@ -1,55 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { Compass, Sparkles, Check, ArrowUpRight } from "lucide-react";
+import { Compass, Check, ArrowUpRight } from "lucide-react";
 
 const SHOWCASE_FRAMES = [
-  {
-    id: "cyber",
-    title: "Cyber Neon",
-    tag: "LIVE",
-    handle: "@CYBER_RING",
-    ring: "border-cyan-400 shadow-[0_0_20px_#22d3ee]",
-    color: "#22d3ee",
-    video: "/frames/cyber.webm",
-    note: "Clean outer glow ring for live avatars",
-  },
-  {
-    id: "mythic",
-    title: "Conqueror Gold",
-    tag: "PRO",
-    handle: "@GOLD_CROWN",
-    ring: "border-amber-400 shadow-[0_0_20px_#fbbf24]",
-    color: "#fbbf24",
-    video: "/frames/mythic.webm",
-    note: "Warm gold border with center cutout clear",
-  },
-  {
-    id: "inferno",
-    title: "Hellfire Ring",
-    tag: "HOT",
-    handle: "@BLAZE_CORE",
-    ring: "border-rose-500 shadow-[0_0_20px_#f43f5e]",
-    color: "#f43f5e",
-    video: "/frames/inferno.mp4",
-    note: "High-contrast crimson motion ring",
-  },
-  {
-    id: "void",
-    title: "Phantom Purple",
-    tag: "VIP",
-    handle: "@VOID_PULSE",
-    ring: "border-purple-400 shadow-[0_0_20px_#c084fc]",
-    color: "#c084fc",
-    video: "/frames/vip.mp4",
-    note: "Deep violet ring framed around your photo",
-  },
+  { id: "cyber", title: "Cyber Neon", tag: "LIVE", handle: "@CYBER_RING", ring: "border-cyan-400 shadow-[0_0_20px_#22d3ee]", color: "#22d3ee", note: "Clean neon ring for portraits" },
+  { id: "mythic", title: "Conqueror Gold", tag: "PRO", handle: "@GOLD_CROWN", ring: "border-amber-400 shadow-[0_0_20px_#fbbf24]", color: "#fbbf24", note: "Warm gold ring for premium look" },
+  { id: "inferno", title: "Hellfire Ring", tag: "HOT", handle: "@BLAZE_CORE", ring: "border-rose-500 shadow-[0_0_20px_#f43f5e]", color: "#f43f5e", note: "Bold red ring with strong glow" },
+  { id: "void", title: "Phantom Purple", tag: "VIP", handle: "@VOID_PULSE", ring: "border-purple-400 shadow-[0_0_20px_#c084fc]", color: "#c084fc", note: "Violet ring for a moody vibe" },
 ];
-
-const RING_MASK_STYLE: React.CSSProperties = {
-  WebkitMaskImage: "radial-gradient(circle, transparent 61%, black 63%)",
-  maskImage: "radial-gradient(circle, transparent 61%, black 63%)",
-};
 
 export default function ExploreTab({
   onSelectFrameAndOpenStudio,
@@ -109,18 +68,11 @@ export default function ExploreTab({
               className="ios-glass rounded-[28px] p-4 flex items-center justify-between gap-4"
             >
               <div className="relative w-20 h-20 shrink-0 flex items-center justify-center">
-                <video
-                  src={card.video}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  style={RING_MASK_STYLE}
-                  className={`z-0 absolute inset-0 w-full h-full rounded-full object-cover border-[3px] ${card.ring}`}
+                <div
+                  style={{ borderColor: card.color, boxShadow: `0 0 20px ${card.color}55` }}
+                  className="absolute inset-0 rounded-full border-[3px] bg-black/30"
                 />
-                <div className="w-16 h-16 rounded-full bg-black/90 border border-white/15 relative z-10 flex items-center justify-center">
-                  <Sparkles className="w-4 h-4 text-white/40" />
-                </div>
+                <div className="w-14 h-14 rounded-full bg-black/70 border border-white/10 relative z-10" />
                 <span
                   style={{ borderColor: card.color }}
                   className="absolute -bottom-1.5 z-20 px-2 py-0.5 rounded-full bg-black/85 border text-[9px] font-extrabold tracking-wider text-white"
